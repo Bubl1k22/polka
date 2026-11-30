@@ -1,0 +1,1867 @@
+﻿
+// === C:\Users\loza9\StudioProjects\POLKA\lib\main.dart ===
+
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'constants/app_colors.dart';
+import 'screens/main_navigation.dart';
+import 'services/fb2_parser.dart';
+
+void main() {
+  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.light,
+  ));
+
+  runApp(const PolkaApp());
+}
+
+class PolkaApp extends StatefulWidget {
+  const PolkaApp({super.key});
+
+  @override
+  State<PolkaApp> createState() => _PolkaAppState();
+}
+
+class _PolkaAppState extends State<PolkaApp> {
+  final List<ParsedBook> _books = [];
+  final List<ParsedBook> _favoriteBooks = [];
+
+  void _addBook(String path) async {
+    try {
+      final xml = await File(path).readAsString();
+      final parsed = parseFb2(xml);
+
+      setState(() {
+        _books.add(parsed);
+      });
+    } catch (e) {
+      debugPrint('РћС€РёР±РєР° РїР°СЂСЃРёРЅРіР°: $e');
+    }
+  }
+
+  void _toggleFavorite(ParsedBook book) {
+    setState(() {
+      if (_favoriteBooks.contains(book)) {
+        _favoriteBooks.remove(book);
+      } else {
+        _favoriteBooks.add(book);
+      }
+    });
+  }
+
+  bool _isFavorite(ParsedBook book) {
+    return _favoriteBooks.contains(book);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        brightness: Brightness.dark,
+        scaffoldBackgroundColor: AppColors.background,
+        fontFamily: 'Unbounded',
+        useMaterial3: true,
+      ),
+      home: MainNavigationScreen(
+        books: _books,
+        favoriteBooks: _favoriteBooks,
+        onAddBook: _addBook,
+        onToggleFavorite: _toggleFavorite,
+        isFavorite: _isFavorite,
+      ),
+    );
+  }
+}
+
+// === C:\Users\loza9\StudioProjects\POLKA\lib\constants\app_colors.dart ===
+
+import 'package:flutter/material.dart';
+
+class AppColors {
+  static const background = Color(0xFF1E1C1C);
+  static const cardBackground = Color(0xFF252222);
+
+  static const orange = Color(0xFFFF7E35);
+  static const orangeGradientEnd = Color(0xFFFF9E67);
+
+  static const textPrimary = Colors.white;
+  static const textSecondary = Color(0xFF9E9E9E);
+
+  static const divider = Color(0xFF3A3636);
+}
+
+// === C:\Users\loza9\StudioProjects\POLKA\lib\models\book.dart ===
+
+class Book {
+  final String title;
+  final String author;
+  final String coverUrl;
+
+  Book({required this.title, required this.author, this.coverUrl = 'https://via.placeholder.com/150'});
+}
+
+// === C:\Users\loza9\StudioProjects\POLKA\lib\screens\favorite_screen.dart ===
+
+import 'package:flutter/material.dart';
+import '../constants/app_colors.dart';
+import '../services/fb2_parser.dart';
+import '../widgets/book_card.dart';
+
+class FavoriteScreen extends StatelessWidget {
+  final List<ParsedBook> favoriteBooks;
+  final Function(ParsedBook book) onToggleFavorite;
+
+  final Widget drawer;
+  final Widget hamburgerIcon;
+
+  const FavoriteScreen({
+    super.key,
+    required this.favoriteBooks,
+    required this.onToggleFavorite,
+    required this.drawer,
+    required this.hamburgerIcon,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      drawer: drawer,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        centerTitle: true,
+        leading: Builder(
+          builder: (context) => IconButton(
+            icon: hamburgerIcon,
+            onPressed: () => Scaffold.of(context).openDrawer(),
+          ),
+        ),
+        title: const Text(
+          'РР·Р±СЂР°РЅРЅРѕРµ',
+          style: TextStyle(fontWeight: FontWeight.w500, fontSize: 22),
+        ),
+      ),
+      body: favoriteBooks.isEmpty
+          ? const Center(
+        child: Text(
+          'РќРµС‚ РёР·Р±СЂР°РЅРЅС‹С… РєРЅРёРі',
+          style: TextStyle(color: AppColors.textSecondary, fontSize: 16),
+        ),
+      )
+          : ListView.separated(
+        padding: const EdgeInsets.all(16),
+        itemCount: favoriteBooks.length,
+        separatorBuilder: (_, __) => const SizedBox(height: 16),
+        itemBuilder: (context, index) {
+          final book = favoriteBooks[index];
+          return BookCard(
+            book: book,
+            isFavorite: true,
+            onFavoriteToggle: () => onToggleFavorite(book),
+          );
+        },
+      ),
+    );
+  }
+}
+
+// === C:\Users\loza9\StudioProjects\POLKA\lib\screens\library_screen.dart ===
+
+import 'package:flutter/material.dart';
+import '../constants/app_colors.dart';
+import '../services/fb2_parser.dart';
+import '../widgets/book_card.dart';
+import '../widgets/add_button.dart';
+
+class LibraryScreen extends StatelessWidget {
+  final List<ParsedBook> books;
+  final Function(String path) onAddBook;
+  final Function(ParsedBook book) onToggleFavorite;
+  final bool Function(ParsedBook book) isFavorite;
+
+  final Widget drawer;
+  final Widget hamburgerIcon;
+
+  const LibraryScreen({
+    super.key,
+    required this.books,
+    required this.onAddBook,
+    required this.onToggleFavorite,
+    required this.isFavorite,
+    required this.drawer,
+    required this.hamburgerIcon,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      drawer: drawer,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        centerTitle: true,
+        leading: Builder(
+          builder: (context) => IconButton(
+            icon: hamburgerIcon,
+            onPressed: () => Scaffold.of(context).openDrawer(),
+          ),
+        ),
+        title: const Text(
+          'РњРѕСЏ Р±РёР±Р»РёРѕС‚РµРєР°',
+          style: TextStyle(fontWeight: FontWeight.w500, fontSize: 22),
+        ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.search, color: AppColors.textPrimary, size: 28),
+            onPressed: () {},
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: ListView.separated(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        itemCount: books.length + 1,
+        separatorBuilder: (_, __) => const SizedBox(height: 16),
+        itemBuilder: (context, index) {
+          if (index < books.length) {
+            final book = books[index];
+            return BookCard(
+              book: book,
+              isFavorite: isFavorite(book),
+              onFavoriteToggle: () => onToggleFavorite(book),
+            );
+          }
+          return AddButton(onFilePicked: onAddBook);
+        },
+      ),
+    );
+  }
+}
+
+// === C:\Users\loza9\StudioProjects\POLKA\lib\screens\main_navigation.dart ===
+
+// lib/screens/main_navigation.dart
+import 'package:flutter/material.dart';
+import '../constants/app_colors.dart';
+import '../services/fb2_parser.dart';
+import '../widgets/app_drawer.dart';
+import 'library_screen.dart';
+import 'favorite_screen.dart';
+
+class MainNavigationScreen extends StatefulWidget {
+  final List<ParsedBook> books;
+  final List<ParsedBook> favoriteBooks;
+
+  final Function(String path) onAddBook;
+  final Function(ParsedBook book) onToggleFavorite;
+  final bool Function(ParsedBook book) isFavorite;
+
+  const MainNavigationScreen({
+    super.key,
+    required this.books,
+    required this.favoriteBooks,
+    required this.onAddBook,
+    required this.onToggleFavorite,
+    required this.isFavorite,
+  });
+
+  @override
+  State<MainNavigationScreen> createState() => _MainNavigationScreenState();
+}
+
+class _MainNavigationScreenState extends State<MainNavigationScreen> {
+  int _selectedIndex = 0;
+
+  void _onDrawerItemTapped(int index) {
+    setState(() {
+      _selectedIndex = index;
+    });
+  }
+
+  Widget _buildHamburgerIcon() {
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(width: 24, height: 2.5, color: AppColors.textPrimary),
+        const SizedBox(height: 5),
+        Container(width: 16, height: 2.5, color: AppColors.textPrimary),
+        const SizedBox(height: 5),
+        Container(width: 20, height: 2.5, color: AppColors.textPrimary),
+      ],
+    );
+  }
+
+  String _getDrawerTitle(int index) {
+    switch (index) {
+      case 0: return 'РњРѕСЏ Р±РёР±Р»РёРѕС‚РµРєР°';
+      case 1: return 'РР·Р±СЂР°РЅРЅРѕРµ';
+      case 2: return 'РђРІС‚РѕСЂС‹';
+      case 3: return 'РљРѕСЂР·РёРЅР°';
+      case 4: return 'РќР°СЃС‚СЂРѕР№РєРё';
+      case 5: return 'РџРѕРґРґРµСЂР¶РєР°';
+      case 6: return 'РџСЂРѕС‡РёС‚Р°РЅРЅС‹Рµ';
+      case 7: return 'РљРѕР»Р»РµРєС†РёРё';
+      case 8: return 'Р—Р°РіСЂСѓР·РєРё';
+      default: return 'РџРѕР»РєР°';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final drawer = AppDrawer(
+      selectedIndex: _selectedIndex,
+      onItemSelected: _onDrawerItemTapped,
+    );
+
+    // РСЃРїРѕР»СЊР·СѓРµРј IndexedStack РґР»СЏ СЃРѕС…СЂР°РЅРµРЅРёСЏ СЃРѕСЃС‚РѕСЏРЅРёСЏ СЌРєСЂР°РЅРѕРІ РїСЂРё РЅР°РІРёРіР°С†РёРё
+    return Scaffold(
+      drawer: drawer,
+      body: IndexedStack(
+        index: _selectedIndex,
+        children: [
+          LibraryScreen(
+            books: widget.books,
+            onAddBook: widget.onAddBook,
+            onToggleFavorite: widget.onToggleFavorite,
+            isFavorite: widget.isFavorite,
+            drawer: drawer,
+            hamburgerIcon: _buildHamburgerIcon(),
+          ),
+          FavoriteScreen(
+            favoriteBooks: widget.favoriteBooks,
+            onToggleFavorite: widget.onToggleFavorite,
+            drawer: drawer,
+            hamburgerIcon: _buildHamburgerIcon(),
+          ),
+          // Р—Р°РіР»СѓС€РєРё РґР»СЏ РѕСЃС‚Р°Р»СЊРЅС‹С… 7 РїСѓРЅРєС‚РѕРІ РјРµРЅСЋ РёР· AppDrawer
+          ...List.generate(7, (index) => Scaffold(
+            drawer: drawer,
+            appBar: AppBar(
+              backgroundColor: Colors.transparent,
+              elevation: 0,
+              centerTitle: true,
+              leading: Builder(
+                builder: (context) => IconButton(
+                  icon: _buildHamburgerIcon(),
+                  onPressed: () => Scaffold.of(context).openDrawer(),
+                ),
+              ),
+              title: Text(
+                _getDrawerTitle(index + 2),
+                style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 22),
+              ),
+            ),
+            body: const Center(
+              child: Text(
+                'Р Р°Р·РґРµР» РІ СЂР°Р·СЂР°Р±РѕС‚РєРµ',
+                style: TextStyle(color: AppColors.textSecondary, fontSize: 16),
+              ),
+            ),
+          )),
+        ],
+      ),
+    );
+  }
+}
+
+// === C:\Users\loza9\StudioProjects\POLKA\lib\screens\reader\reader_screen.dart ===
+
+// lib/screens/reader/reader_screen.dart
+import 'dart:typed_data';
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../services/fb2_parser.dart';
+import 'reader_themes.dart';
+import 'widgets/bottom_navigation_menu.dart';
+import 'widgets/settings_bottom_sheet.dart';
+
+class ReaderScreen extends StatefulWidget {
+  final ParsedBook book;
+  const ReaderScreen({super.key, required this.book});
+
+  @override
+  State<ReaderScreen> createState() => _ReaderScreenState();
+}
+
+class _ReaderScreenState extends State<ReaderScreen> {
+  final PageController _controller = PageController();
+
+  ReaderTheme _currentTheme = readerThemes[0];
+  String _currentFontFamily = 'NotoSerif';
+  double _fontSizeMultiplier = 0.8;
+  double _lineHeight = 1.6;
+  bool _useSystemBrightness = true;
+  double _brightnessValue = 0.5;
+
+  final double _baseFontSize = 22.0;
+
+  TextStyle get _readerStyle => TextStyle(
+    fontFamily: _currentFontFamily,
+    fontSize: _baseFontSize * _fontSizeMultiplier,
+    height: _lineHeight,
+    letterSpacing: 0.15,
+    color: _currentTheme.textColor,
+  );
+
+  TextStyle get _titleStyle => TextStyle(
+    fontFamily: _currentFontFamily,
+    fontSize: (_baseFontSize * _fontSizeMultiplier) * 1.5,
+    height: 1.35,
+    fontWeight: FontWeight.w700,
+    color: _currentTheme.textColor,
+  );
+
+  bool showMenu = false;
+  int currentPage = 0;
+  int? totalPages;
+  bool _isCalculatingPages = false;
+
+  final Map<int, List<BookElement>> _pages = {};
+  final Map<int, int> _pageOffsets = {};
+
+  String get _bookKey => 'book_${widget.book.title.hashCode}';
+
+  @override
+  void initState() {
+    super.initState();
+    _pageOffsets[0] = 0;
+    _loadSavedSettingsAndProgress();
+
+    _controller.addListener(() {
+      final page = _controller.page?.round() ?? 0;
+      if (page != currentPage) {
+        setState(() {
+          currentPage = page;
+        });
+        _savePageProgress(page);
+        _generatePage(page + 1);
+        _generatePage(page + 2);
+      }
+    });
+  }
+
+  // ... (РњРµС‚РѕРґС‹ _loadSavedSettingsAndProgress, _savePageProgress, _saveSettings РѕСЃС‚Р°СЋС‚СЃСЏ РїСЂРµР¶РЅРёРјРё) ...
+  Future<void> _loadSavedSettingsAndProgress() async {
+    final prefs = await SharedPreferences.getInstance();
+    final savedThemeName = prefs.getString('reader_theme_name');
+    if (savedThemeName != null) {
+      _currentTheme = readerThemes.firstWhere((t) => t.name == savedThemeName, orElse: () => readerThemes[0]);
+    }
+    _currentFontFamily = prefs.getString('reader_font_family') ?? 'NotoSerif';
+    _fontSizeMultiplier = prefs.getDouble('reader_font_size_multiplier') ?? 0.8;
+    _useSystemBrightness = prefs.getBool('reader_use_system_brightness') ?? true;
+    _brightnessValue = prefs.getDouble('reader_brightness_value') ?? 0.5;
+    currentPage = prefs.getInt('progress_$_bookKey') ?? 0;
+
+    if (mounted) {
+      setState(() {});
+      if (_controller.hasClients) {
+        _controller.jumpToPage(currentPage);
+      }
+    }
+  }
+
+  Future<void> _savePageProgress(int page) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('progress_$_bookKey', page);
+  }
+
+  Future<void> _saveSettings() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('reader_theme_name', _currentTheme.name);
+    await prefs.setString('reader_font_family', _currentFontFamily);
+    await prefs.setDouble('reader_font_size_multiplier', _fontSizeMultiplier);
+    await prefs.setBool('reader_use_system_brightness', _useSystemBrightness);
+    await prefs.setDouble('reader_brightness_value', _brightnessValue);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (totalPages == null) _calculateTotalPages();
+    if (_pages.isEmpty) _generatePage(0);
+  }
+
+  void _rebuildLayout() {
+    setState(() {
+      _pages.clear();
+      _pageOffsets.clear();
+      _pageOffsets[0] = 0;
+      totalPages = null;
+    });
+    _generatePage(0);
+    _calculateTotalPages();
+
+    if (_controller.hasClients) {
+      _controller.jumpToPage(currentPage);
+    }
+  }
+
+  // ... (РўРІРѕСЏ Р»РѕРіРёРєР° РїРѕРґСЃС‡РµС‚Р° _calculateTotalPages Рё РіРµРЅРµСЂР°С†РёРё СЃС‚СЂР°РЅРёС† _generatePage / _buildElement) ...
+  Future<void> _calculateTotalPages() async {
+    if (_isCalculatingPages) return;
+    _isCalculatingPages = true;
+
+    final size = MediaQuery.of(context).size;
+    final maxWidth = size.width - 40;
+    final maxHeight = size.height - 170;
+    final elements = widget.book.elements;
+
+    int pIndex = 0;
+    int cIndex = 0;
+
+    while (cIndex < elements.length) {
+      double usedHeight = 0;
+      int elementsOnPage = 0;
+
+      while (cIndex < elements.length) {
+        final element = elements[cIndex];
+        double elementHeight = 0;
+
+        if (element is ParagraphElement) {
+          final painter = TextPainter(
+            text: TextSpan(text: element.text, style: _readerStyle),
+            textDirection: TextDirection.ltr,
+            textAlign: TextAlign.justify,
+          );
+          painter.layout(maxWidth: maxWidth);
+          elementHeight = painter.height + 18;
+        } else if (element is TitleElement) {
+          final painter = TextPainter(
+            text: TextSpan(text: element.text, style: _titleStyle),
+            textDirection: TextDirection.ltr,
+          );
+          painter.layout(maxWidth: maxWidth);
+          elementHeight = painter.height + 28;
+        } else if (element is ImageElement) {
+          elementHeight = 220;
+        }
+
+        if (usedHeight + elementHeight > maxHeight && elementsOnPage > 0) {
+          break;
+        }
+
+        usedHeight += elementHeight;
+        cIndex++;
+        elementsOnPage++;
+      }
+
+      pIndex++;
+      _pageOffsets[pIndex] = cIndex;
+
+      if (pIndex % 15 == 0) {
+        await Future.delayed(Duration.zero);
+      }
+    }
+
+    if (mounted) {
+      setState(() {
+        totalPages = pIndex;
+        _isCalculatingPages = false;
+      });
+
+      if (_controller.hasClients && _controller.page?.round() != currentPage) {
+        _controller.jumpToPage(currentPage);
+      }
+    }
+  }
+
+  void _generatePage(int pageIndex) {
+    if (_pages.containsKey(pageIndex)) return;
+
+    final startElement = _pageOffsets[pageIndex];
+    if (startElement == null) return;
+
+    final elements = widget.book.elements;
+    if (startElement >= elements.length) return;
+
+    final size = MediaQuery.of(context).size;
+    final maxWidth = size.width - 40;
+    final maxHeight = size.height - 170;
+
+    double usedHeight = 0;
+    final pageElements = <BookElement>[];
+    int currentIndex = startElement;
+
+    while (currentIndex < elements.length) {
+      final element = elements[currentIndex];
+      double elementHeight = 0;
+
+      if (element is ParagraphElement) {
+        final painter = TextPainter(
+          text: TextSpan(text: element.text, style: _readerStyle),
+          textDirection: TextDirection.ltr,
+          textAlign: TextAlign.justify,
+        );
+        painter.layout(maxWidth: maxWidth);
+        elementHeight = painter.height + 18;
+      } else if (element is TitleElement) {
+        final painter = TextPainter(
+          text: TextSpan(text: element.text, style: _titleStyle),
+          textDirection: TextDirection.ltr,
+        );
+        painter.layout(maxWidth: maxWidth);
+        elementHeight = painter.height + 28;
+      } else if (element is ImageElement) {
+        elementHeight = 220;
+      }
+
+      if (usedHeight + elementHeight > maxHeight && pageElements.isNotEmpty) {
+        break;
+      }
+
+      usedHeight += elementHeight;
+      pageElements.add(element);
+      currentIndex++;
+    }
+
+    _pages[pageIndex] = pageElements;
+    _pageOffsets[pageIndex + 1] = currentIndex;
+
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  Widget _buildElement(BookElement element) {
+    if (element is ParagraphElement) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 18),
+        child: Text(element.text, textAlign: TextAlign.justify, style: _readerStyle),
+      );
+    }
+    if (element is TitleElement) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 12, bottom: 24),
+        child: Text(element.text, style: _titleStyle),
+      );
+    }
+    if (element is ImageElement) {
+      final imageBytes = widget.book.images[element.imageId];
+      if (imageBytes == null) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(14),
+          child: Image.memory(imageBytes, fit: BoxFit.contain),
+        ),
+      );
+    }
+    return const SizedBox.shrink();
+  }
+
+  /// Р’С‹Р·РѕРІ С‡РёСЃС‚РѕРіРѕ РІРЅРµС€РЅРµРіРѕ BottomSheet
+  void _showSettingsBottomSheet() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (context) {
+        return SettingsBottomSheet(
+          currentTheme: _currentTheme,
+          currentFontFamily: _currentFontFamily,
+          fontSizeMultiplier: _fontSizeMultiplier,
+          brightnessValue: _brightnessValue,
+          useSystemBrightness: _useSystemBrightness,
+          onThemeChanged: (theme) {
+            setState(() => _currentTheme = theme);
+            _saveSettings();
+          },
+          onBrightnessChanged: (value) {
+            setState(() => _brightnessValue = value);
+            _saveSettings();
+          },
+          onUseSystemBrightnessChanged: (value) {
+            setState(() => _useSystemBrightness = value);
+            _saveSettings();
+          },
+          onFontSizeIncrement: () {
+            if (_fontSizeMultiplier < 2.0) {
+              _fontSizeMultiplier += 0.1;
+              _rebuildLayout();
+              _saveSettings();
+            }
+          },
+          onFontSizeDecrement: () {
+            if (_fontSizeMultiplier > 0.5) {
+              _fontSizeMultiplier -= 0.1;
+              _rebuildLayout();
+              _saveSettings();
+            }
+          },
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: _currentTheme.backgroundColor,
+      body: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: () => setState(() => showMenu = !showMenu),
+        child: Stack(
+          children: [
+            SafeArea(
+              child: PageView.builder(
+                controller: _controller,
+                itemCount: totalPages,
+                physics: const BouncingScrollPhysics(),
+                itemBuilder: (context, index) {
+                  _generatePage(index + 1);
+                  final page = _pages[index];
+
+                  if (page == null) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+
+                  return Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 24, 20, 50),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (index == 0)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 32),
+                            child: Text(
+                              widget.book.title,
+                              style: TextStyle(
+                                fontFamily: _currentFontFamily,
+                                fontSize: 34,
+                                height: 1.2,
+                                fontWeight: FontWeight.w700,
+                                color: _currentTheme.textColor,
+                              ),
+                            ),
+                          ),
+                        Expanded(
+                          child: SingleChildScrollView(
+                            physics: const NeverScrollableScrollPhysics(),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: page.map(_buildElement).toList(),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+
+            // РќРѕРјРµСЂ СЃС‚СЂР°РЅРёС†С‹
+            Positioned(
+              bottom: 28,
+              left: 0,
+              right: 0,
+              child: IgnorePointer(
+                child: AnimatedOpacity(
+                  duration: const Duration(milliseconds: 200),
+                  opacity: showMenu ? 1 : 0.55,
+                  child: Center(
+                    child: Text(
+                      totalPages == null ? '${currentPage + 1} / ...' : '${currentPage + 1} / $totalPages',
+                      style: TextStyle(
+                        fontFamily: _currentFontFamily,
+                        fontSize: 14,
+                        color: _currentTheme.textColor.withOpacity(0.6),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+
+            // Р’С‹РЅРµСЃРµРЅРЅРѕРµ РєР°СЃС‚РѕРјРЅРѕРµ РЅРёР¶РЅРµРµ РјРµРЅСЋ
+            AnimatedPositioned(
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeOut,
+              bottom: showMenu ? 0 : -200,
+              left: 0,
+              right: 0,
+              child: BottomNavigationMenu(
+                controller: _controller,
+                currentPage: currentPage,
+                totalPages: totalPages,
+                theme: _currentTheme,
+                onSettingsPressed: _showSettingsBottomSheet,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// === C:\Users\loza9\StudioProjects\POLKA\lib\screens\reader\reader_themes.dart ===
+
+// lib/screens/reader/reader_themes.dart
+import 'package:flutter/material.dart';
+
+class ReaderTheme {
+  final String name;
+  final Color backgroundColor;
+  final Color textColor;
+  final Color menuColor;
+
+  const ReaderTheme({
+    required this.name,
+    required this.backgroundColor,
+    required this.textColor,
+    required this.menuColor,
+  });
+}
+
+final List<ReaderTheme> readerThemes = [
+  const ReaderTheme(
+    name: 'РЎРµРїРёСЏ',
+    backgroundColor: Color(0xFFD8D2C4),
+    textColor: Color(0xFF2D2A26),
+    menuColor: Color(0xFFE7DFCF),
+  ),
+  const ReaderTheme(
+    name: 'Р§РµСЂРЅС‹Р№',
+    backgroundColor: Color(0xFF121212),
+    textColor: Color(0xFFE0E0E0),
+    menuColor: Color(0xFF1E1E1E),
+  ),
+  const ReaderTheme(
+    name: 'РЎРµСЂС‹Р№',
+    backgroundColor: Color(0xFF5A5A5A),
+    textColor: Color(0xFFFFFFFF),
+    menuColor: Color(0xFF424242),
+  ),
+  const ReaderTheme(
+    name: 'Р‘РµР»С‹Р№',
+    backgroundColor: Color(0xFFFFFFFF),
+    textColor: Color(0xFF121212),
+    menuColor: Color(0xFFF5F5F5),
+  ),
+];
+
+// === C:\Users\loza9\StudioProjects\POLKA\lib\screens\reader\widgets\bottom_navigation_menu.dart ===
+
+// lib/screens/reader/widgets/bottom_navigation_menu.dart
+import 'package:flutter/material.dart';
+import '../reader_themes.dart';
+
+class BottomNavigationMenu extends StatefulWidget {
+  final PageController controller;
+  final int currentPage;
+  final int? totalPages;
+  final ReaderTheme theme;
+  final VoidCallback onSettingsPressed;
+
+  const BottomNavigationMenu({
+    super.key,
+    required this.controller,
+    required this.currentPage,
+    required this.totalPages,
+    required this.theme,
+    required this.onSettingsPressed,
+  });
+
+  @override
+  State<BottomNavigationMenu> createState() => _BottomNavigationMenuState();
+}
+
+class _BottomNavigationMenuState extends State<BottomNavigationMenu> {
+  double progress = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    progress = widget.currentPage.toDouble();
+    widget.controller.addListener(_updateProgress);
+  }
+
+  @override
+  void didUpdateWidget(covariant BottomNavigationMenu oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // РЎРёРЅС…СЂРѕРЅРёР·РёСЂСѓРµРј РїСЂРѕРіСЂРµСЃСЃ, РµСЃР»Рё СЃС‚СЂР°РЅРёС†Р° РёР·РјРµРЅРёР»Р°СЃСЊ РёР·РІРЅРµ
+    if (widget.currentPage.toDouble() != progress) {
+      progress = widget.currentPage.toDouble();
+    }
+  }
+
+  void _updateProgress() {
+    if (mounted) {
+      setState(() {
+        progress = widget.controller.page ?? 0;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_updateProgress);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    double maxSliderValue = (widget.totalPages ?? 1).toDouble() - 1;
+    if (maxSliderValue < 1) maxSliderValue = 1;
+
+    final isDark = widget.theme.textColor.computeLuminance() > 0.5;
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+      decoration: BoxDecoration(
+        color: widget.theme.menuColor,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
+        boxShadow: const [
+          BoxShadow(blurRadius: 20, color: Colors.black12, offset: Offset(0, -4)),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            widget.totalPages == null
+                ? 'РЎС‚СЂР°РЅРёС†Р° ${widget.currentPage + 1}'
+                : 'РЎС‚СЂР°РЅРёС†Р° ${widget.currentPage + 1} РёР· ${widget.totalPages}',
+            style: TextStyle(
+              fontFamily: 'NotoSerif',
+              fontSize: 14,
+              color: isDark ? Colors.white70 : Colors.black54,
+            ),
+          ),
+          const SizedBox(height: 8),
+          SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              trackHeight: 2,
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+              overlayShape: SliderComponentShape.noOverlay,
+            ),
+            child: Slider(
+              value: progress.clamp(0.0, maxSliderValue),
+              max: maxSliderValue,
+              activeColor: const Color(0xFFFF7E35),
+              inactiveColor: isDark ? Colors.white24 : Colors.black26,
+              onChanged: (v) {
+                widget.controller.jumpToPage(v.toInt());
+              },
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              IconButton(
+                icon: const Icon(Icons.list_rounded),
+                color: isDark ? Colors.white70 : Colors.black54,
+                onPressed: () {},
+              ),
+              IconButton(
+                icon: const Icon(Icons.bookmark_border_rounded),
+                color: isDark ? Colors.white70 : Colors.black54,
+                onPressed: () {},
+              ),
+              IconButton(
+                icon: const Icon(Icons.settings_outlined),
+                color: isDark ? Colors.white70 : Colors.black54,
+                onPressed: widget.onSettingsPressed,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// === C:\Users\loza9\StudioProjects\POLKA\lib\screens\reader\widgets\settings_bottom_sheet.dart ===
+
+// lib/screens/reader/widgets/settings_bottom_sheet.dart
+import 'package:flutter/material.dart';
+import '../reader_themes.dart';
+
+class SettingsBottomSheet extends StatelessWidget {
+  final ReaderTheme currentTheme;
+  final String currentFontFamily;
+  final double fontSizeMultiplier;
+  final double brightnessValue;
+  final bool useSystemBrightness;
+
+  final ValueChanged<ReaderTheme> onThemeChanged;
+  final ValueChanged<double> onBrightnessChanged;
+  final ValueChanged<bool> onUseSystemBrightnessChanged;
+  final VoidCallback onFontSizeIncrement;
+  final VoidCallback onFontSizeDecrement;
+
+  const SettingsBottomSheet({
+    super.key,
+    required this.currentTheme,
+    required this.currentFontFamily,
+    required this.fontSizeMultiplier,
+    required this.brightnessValue,
+    required this.useSystemBrightness,
+    required this.onThemeChanged,
+    required this.onBrightnessChanged,
+    required this.onUseSystemBrightnessChanged,
+    required this.onFontSizeIncrement,
+    required this.onFontSizeDecrement,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return StatefulBuilder(
+      builder: (BuildContext context, StateSetter setModalState) {
+        final bool isMenuDark = currentTheme.textColor.computeLuminance() > 0.5;
+        final Color primaryTextColor = isMenuDark ? Colors.white : const Color(0xFF1E1B18);
+        final Color secondaryTextColor = isMenuDark ? Colors.white60 : Colors.black54;
+
+        return Container(
+          decoration: BoxDecoration(
+            color: currentTheme.menuColor,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
+          ),
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.75,
+            ),
+            child: SingleChildScrollView(
+              physics: const BouncingScrollPhysics(),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'РќР°СЃС‚СЂРѕР№РєРё',
+                        style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.bold,
+                          fontFamily: 'NotoSerif',
+                          color: primaryTextColor,
+                        ),
+                      ),
+                      IconButton(
+                        icon: Icon(Icons.close, size: 28, color: primaryTextColor),
+                        onPressed: () => Navigator.pop(context),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+
+                  // РџР°РЅРµР»СЊ СЏСЂРєРѕСЃС‚Рё
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: currentTheme.backgroundColor.withOpacity(0.3),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'РЇСЂРєРѕСЃС‚СЊ',
+                          style: TextStyle(fontWeight: FontWeight.w600, color: primaryTextColor),
+                        ),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Slider(
+                                value: brightnessValue,
+                                activeColor: const Color(0xFFFF7E35),
+                                inactiveColor: isMenuDark ? Colors.white24 : Colors.black12,
+                                onChanged: useSystemBrightness
+                                    ? null
+                                    : (value) {
+                                  setModalState(() {});
+                                  onBrightnessChanged(value);
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                        InkWell(
+                          onTap: () {
+                            setModalState(() {});
+                            onUseSystemBrightnessChanged(!useSystemBrightness);
+                          },
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                'РСЃРїРѕР»СЊР·РѕРІР°С‚СЊ СЃРёСЃС‚РµРјРЅСѓСЋ СЏСЂРєРѕСЃС‚СЊ',
+                                style: TextStyle(color: secondaryTextColor, fontSize: 13),
+                              ),
+                              Icon(
+                                useSystemBrightness ? Icons.check_circle : Icons.radio_button_unchecked,
+                                color: useSystemBrightness ? const Color(0xFFFF7E35) : secondaryTextColor,
+                                size: 20,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Р’С‹Р±РѕСЂ С‚РµРјС‹
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: readerThemes.map((theme) {
+                      bool isSelected = currentTheme.name == theme.name;
+                      Color buttonBgColor = const Color(0xFFE7DFCF);
+                      if (theme.name == 'Р§РµСЂРЅС‹Р№') buttonBgColor = Colors.black;
+                      if (theme.name == 'РЎРµСЂС‹Р№') buttonBgColor = const Color(0xFF5A5A5A);
+                      if (theme.name == 'Р‘РµР»С‹Р№') buttonBgColor = Colors.white;
+
+                      return Expanded(
+                        child: GestureDetector(
+                          onTap: () {
+                            setModalState(() {});
+                            onThemeChanged(theme);
+                          },
+                          child: Container(
+                            margin: const EdgeInsets.symmetric(horizontal: 4),
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            decoration: BoxDecoration(
+                              color: buttonBgColor,
+                              borderRadius: BorderRadius.circular(20),
+                              border: isSelected
+                                  ? Border.all(color: const Color(0xFFFF7E35), width: 2)
+                                  : Border.all(color: isMenuDark ? Colors.white10 : Colors.black12, width: 1),
+                            ),
+                            child: Center(
+                              child: Text(
+                                theme.name,
+                                style: TextStyle(
+                                  color: theme.name == 'Р§РµСЂРЅС‹Р№' || theme.name == 'РЎРµСЂС‹Р№' ? Colors.white : Colors.black,
+                                  fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // РџР°РЅРµР»СЊ С€СЂРёС„С‚Р°
+                  Row(
+                    children: [
+                      Expanded(
+                        flex: 4,
+                        child: Container(
+                          padding: const EdgeInsets.all(12),
+                          height: 85,
+                          decoration: BoxDecoration(
+                            color: currentTheme.backgroundColor.withOpacity(0.3),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Center(child: Text('РЁСЂРёС„С‚', style: TextStyle(fontSize: 13, color: secondaryTextColor))),
+                              Center(child: Text(currentFontFamily, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: primaryTextColor))),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: List.generate(5, (index) => Container(
+                                  margin: const EdgeInsets.symmetric(horizontal: 2),
+                                  width: 6,
+                                  height: 6,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: index == 0 ? const Color(0xFFFF7E35) : (isMenuDark ? Colors.white24 : Colors.black12),
+                                  ),
+                                )),
+                              )
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        flex: 5,
+                        child: Container(
+                          padding: const EdgeInsets.all(12),
+                          height: 85,
+                          decoration: BoxDecoration(
+                            color: currentTheme.backgroundColor.withOpacity(0.3),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text('Р Р°Р·РјРµСЂ С€СЂРёС„С‚Р°', style: TextStyle(fontSize: 13, color: secondaryTextColor)),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  IconButton(
+                                    visualDensity: VisualDensity.compact,
+                                    icon: Icon(Icons.remove_circle_outline, size: 28, color: primaryTextColor),
+                                    onPressed: onFontSizeDecrement,
+                                  ),
+                                  Text(
+                                    '${(fontSizeMultiplier * 100).round()}%',
+                                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: primaryTextColor),
+                                  ),
+                                  IconButton(
+                                    visualDensity: VisualDensity.compact,
+                                    icon: Icon(Icons.add_circle_outline, size: 28, color: primaryTextColor),
+                                    onPressed: onFontSizeIncrement,
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+// === C:\Users\loza9\StudioProjects\POLKA\lib\services\fb2_parser.dart ===
+
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:xml/xml.dart';
+
+/// =========================
+/// MODELS
+/// =========================
+
+class ParsedBook {
+  final String title;
+  final String author;
+
+  /// РЎС‚СЂСѓРєС‚СѓСЂР° РєРЅРёРіРё
+  final List<BookElement> elements;
+
+  /// id РєР°СЂС‚РёРЅРєРё -> bytes
+  final Map<String, Uint8List> images;
+
+  /// Р“Р»Р°РІС‹
+  final List<ChapterData> chapters;
+
+  /// РћР±Р»РѕР¶РєР°
+  final Uint8List? cover;
+
+  ParsedBook({
+    required this.title,
+    required this.author,
+    required this.elements,
+    required this.images,
+    required this.chapters,
+    required this.cover,
+  });
+}
+
+class ChapterData {
+  final String title;
+
+  /// РРЅРґРµРєСЃ СЌР»РµРјРµРЅС‚Р° РІ elements
+  final int elementIndex;
+
+  ChapterData({
+    required this.title,
+    required this.elementIndex,
+  });
+}
+
+/// =========================
+/// BOOK ELEMENTS
+/// =========================
+
+abstract class BookElement {}
+
+class ParagraphElement extends BookElement {
+  final String text;
+
+  ParagraphElement(this.text);
+}
+
+class TitleElement extends BookElement {
+  final String text;
+
+  TitleElement(this.text);
+}
+
+class ImageElement extends BookElement {
+  final String imageId;
+
+  ImageElement(this.imageId);
+}
+
+/// =========================
+/// PARSER
+/// =========================
+
+ParsedBook parseFb2(String xmlString) {
+  final document = XmlDocument.parse(xmlString);
+
+  Iterable<XmlElement> find(String name) =>
+      document.descendants
+          .whereType<XmlElement>()
+          .where((e) => e.name.local == name);
+
+  /// =========================
+  /// TITLE
+  /// =========================
+
+  final titleNode = find('book-title').firstOrNull;
+
+  final title = titleNode?.innerText.trim().isNotEmpty == true
+      ? titleNode!.innerText.trim()
+      : 'Р‘РµР· РЅР°Р·РІР°РЅРёСЏ';
+
+  /// =========================
+  /// AUTHOR
+  /// =========================
+
+  final authorNode = find('author').firstOrNull;
+
+  String author = 'РќРµРёР·РІРµСЃС‚РЅС‹Р№ Р°РІС‚РѕСЂ';
+
+  if (authorNode != null) {
+    final firstName = authorNode
+        .children
+        .whereType<XmlElement>()
+        .firstWhereOrNull((e) => e.name.local == 'first-name')
+        ?.innerText
+        .trim() ??
+        '';
+
+    final lastName = authorNode
+        .children
+        .whereType<XmlElement>()
+        .firstWhereOrNull((e) => e.name.local == 'last-name')
+        ?.innerText
+        .trim() ??
+        '';
+
+    final fullName = '$firstName $lastName'.trim();
+
+    if (fullName.isNotEmpty) {
+      author = fullName;
+    }
+  }
+
+  /// =========================
+  /// IMAGES
+  /// =========================
+
+  final Map<String, Uint8List> images = {};
+
+  for (final binary in find('binary')) {
+    final id = binary.getAttribute('id');
+
+    if (id == null) continue;
+
+    try {
+      final bytes = base64Decode(binary.innerText.trim());
+
+      images[id] = bytes;
+    } catch (_) {}
+  }
+
+  /// =========================
+  /// COVER
+  /// =========================
+
+  Uint8List? cover;
+
+  final coverPage = find('coverpage').firstOrNull;
+
+  if (coverPage != null) {
+    final image = coverPage.descendants
+        .whereType<XmlElement>()
+        .firstWhereOrNull((e) => e.name.local == 'image');
+
+    if (image != null) {
+      final href =
+          image.getAttribute('href') ??
+              image.getAttribute('l:href');
+
+      if (href != null) {
+        final imageId = href.replaceFirst('#', '');
+
+        cover = images[imageId];
+      }
+    }
+  }
+
+  /// =========================
+  /// CONTENT
+  /// =========================
+
+  final List<BookElement> elements = [];
+
+  final List<ChapterData> chapters = [];
+
+  final bodies = find('body');
+
+  for (final body in bodies) {
+    parseSection(
+      body,
+      elements,
+      chapters,
+    );
+  }
+
+  return ParsedBook(
+    title: title,
+    author: author,
+    elements: elements,
+    images: images,
+    chapters: chapters,
+    cover: cover,
+  );
+}
+
+/// =========================
+/// SECTION PARSER
+/// =========================
+
+void parseSection(
+    XmlElement parent,
+    List<BookElement> elements,
+    List<ChapterData> chapters,
+    ) {
+  for (final node in parent.children.whereType<XmlElement>()) {
+    final name = node.name.local;
+
+    /// SECTION
+    if (name == 'section') {
+      parseSection(
+        node,
+        elements,
+        chapters,
+      );
+    }
+
+    /// TITLE
+    else if (name == 'title') {
+      final titleText = node.innerText.trim();
+
+      if (titleText.isNotEmpty) {
+        final index = elements.length;
+
+        elements.add(
+          TitleElement(titleText),
+        );
+
+        chapters.add(
+          ChapterData(
+            title: titleText,
+            elementIndex: index,
+          ),
+        );
+      }
+    }
+
+    /// PARAGRAPH
+    else if (name == 'p') {
+      final text = node.innerText.trim();
+
+      if (text.isNotEmpty) {
+        elements.add(
+          ParagraphElement(text),
+        );
+      }
+    }
+
+    /// IMAGE
+    else if (name == 'image') {
+      final href =
+          node.getAttribute('href') ??
+              node.getAttribute('l:href');
+
+      if (href != null) {
+        final imageId = href.replaceFirst('#', '');
+
+        elements.add(
+          ImageElement(imageId),
+        );
+      }
+    }
+  }
+}
+
+/// =========================
+/// EXTENSIONS
+/// =========================
+
+extension FirstOrNull<E> on Iterable<E> {
+  E? get firstOrNull => isEmpty ? null : first;
+}
+
+extension FirstWhereOrNullExtension<E> on Iterable<E> {
+  E? firstWhereOrNull(bool Function(E element) test) {
+    for (final element in this) {
+      if (test(element)) {
+        return element;
+      }
+    }
+
+    return null;
+  }
+}
+
+// === C:\Users\loza9\StudioProjects\POLKA\lib\widgets\add_button.dart ===
+
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/material.dart';
+import '../constants/app_colors.dart';
+import 'dashed_rect_painter.dart';
+
+class AddButton extends StatelessWidget {
+  final Function(String path) onFilePicked;
+
+  const AddButton({
+    super.key,
+    required this.onFilePicked,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: () async {
+        const typeGroup = XTypeGroup(
+          label: 'books',
+          extensions: ['fb2'],
+        );
+
+        final file = await openFile(acceptedTypeGroups: [typeGroup]);
+
+        if (file != null) {
+          onFilePicked(file.path);
+        }
+      },
+      child: CustomPaint(
+        painter: DashedRectPainter(
+          color: AppColors.divider,
+          strokeWidth: 2,
+          gap: 6,
+        ),
+        child: Container(
+          height: 65,
+          alignment: Alignment.center,
+          child: const Text(
+            'Р”РѕР±Р°РІРёС‚СЊ РєРЅРёРіРё',
+            style: TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: 16,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// === C:\Users\loza9\StudioProjects\POLKA\lib\widgets\app_drawer.dart ===
+
+import 'package:flutter/material.dart';
+import '../constants/app_colors.dart';
+
+class AppDrawer extends StatelessWidget {
+  final int selectedIndex;
+  final Function(int) onItemSelected;
+
+  const AppDrawer({
+    super.key,
+    required this.selectedIndex,
+    required this.onItemSelected,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Drawer(
+      backgroundColor: AppColors.background,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.only(
+          topRight: Radius.circular(32),
+          bottomRight: Radius.circular(32),
+        ),
+      ),
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: 20),
+              const Padding(
+                padding: EdgeInsets.only(left: 16, bottom: 24),
+                child: Text(
+                  'РџРћР›РљРђ',
+                  style: TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.w900,
+                    color: AppColors.orange,
+                    letterSpacing: 2,
+                  ),
+                ),
+              ),
+              Expanded(
+                child: ListView(
+                  children: [
+                    _buildDrawerItem(0, Icons.grid_view_rounded, 'РњРѕСЏ Р±РёР±Р»РёРѕС‚РµРєР°', context),
+                    _buildDrawerItem(1, Icons.favorite_border_rounded, 'РР·Р±СЂР°РЅРЅРѕРµ', context),
+                    _buildDrawerItem(2, Icons.brush_outlined, 'РђРІС‚РѕСЂС‹', context),
+                    _buildDrawerItem(3, Icons.delete_outline_rounded, 'РљРѕСЂР·РёРЅР°', context),
+                    _buildDrawerItem(4, Icons.settings_outlined, 'РќР°СЃС‚СЂРѕР№РєРё', context),
+                    _buildDrawerItem(5, Icons.chat_bubble_outline_rounded, 'РџРѕРґРґРµСЂР¶РєР°', context),
+                    _buildDrawerItem(6, Icons.check_box_outlined, 'РџСЂРѕС‡РёС‚Р°РЅРЅС‹Рµ', context),
+                    _buildDrawerItem(7, Icons.collections_bookmark_outlined, 'РљРѕР»Р»РµРєС†РёРё', context),
+                    _buildDrawerItem(8, Icons.download_for_offline_outlined, 'Р—Р°РіСЂСѓР·РєРё', context),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDrawerItem(int index, IconData icon, String title, BuildContext context) {
+    final isActive = selectedIndex == index;
+    final color = isActive ? AppColors.orange : AppColors.textPrimary;
+
+    return ListTile(
+      leading: Icon(icon, color: color, size: 24),
+      title: Text(
+        title,
+        style: TextStyle(
+          fontSize: 16,
+          fontWeight: isActive ? FontWeight.bold : FontWeight.w400,
+          color: color,
+        ),
+      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+      ),
+      onTap: () {
+        onItemSelected(index);
+        Navigator.pop(context);
+      },
+    );
+  }
+}
+
+// === C:\Users\loza9\StudioProjects\POLKA\lib\widgets\book_card.dart ===
+
+import 'package:flutter/material.dart';
+import '../constants/app_colors.dart';
+import '../screens/reader/reader_screen.dart';
+import '../services/fb2_parser.dart'; // РЎРєРѕСЂСЂРµРєС‚РёСЂСѓР№ РїСѓС‚СЊ, РµСЃР»Рё РЅСѓР¶РЅРѕ
+
+class BookCard extends StatelessWidget {
+  final ParsedBook book;
+  final bool isFavorite;
+  final VoidCallback onFavoriteToggle;
+
+  const BookCard({
+    super.key,
+    required this.book,
+    required this.isFavorite,
+    required this.onFavoriteToggle,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    const double cardHeight = 155;
+
+    return Container(
+      height: cardHeight,
+      decoration: BoxDecoration(
+        color: AppColors.cardBackground,
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: Row(
+          children: [
+            Container(
+              width: 110,
+              height: cardHeight,
+              color: Colors.black.withOpacity(0.3),
+              child: const Icon(Icons.book_rounded, color: Colors.white12, size: 40),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          book.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          book.author,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          '316/1527',
+                          style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                        ),
+                        const SizedBox(height: 4),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: const LinearProgressIndicator(
+                            value: 316 / 1527,
+                            backgroundColor: AppColors.divider,
+                            valueColor: AlwaysStoppedAnimation<Color>(AppColors.orange),
+                            minHeight: 6,
+                          ),
+                        ),
+                      ],
+                    ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Container(
+                            height: 38,
+                            decoration: BoxDecoration(
+                              gradient: const LinearGradient(
+                                colors: [AppColors.orange, AppColors.orangeGradientEnd],
+                                begin: Alignment.bottomCenter,
+                                end: Alignment.topCenter,
+                              ),
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                            child: TextButton(
+                              onPressed: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(builder: (_) => ReaderScreen(book: book)),
+                                );
+                              },
+                              style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                              child: const Text(
+                                'Р§РёС‚Р°С‚СЊ',
+                                style: TextStyle(
+                                  color: Colors.black87,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        GestureDetector(
+                          onTap: onFavoriteToggle,
+                          child: Icon(
+                            isFavorite ? Icons.favorite : Icons.favorite_border,
+                            color: isFavorite ? AppColors.orange : AppColors.textPrimary,
+                            size: 26,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// === C:\Users\loza9\StudioProjects\POLKA\lib\widgets\dashed_rect_painter.dart ===
+
+import 'package:flutter/material.dart';
+
+class DashedRectPainter extends CustomPainter {
+  final Color color;
+  final double strokeWidth;
+  final double gap;
+
+  DashedRectPainter({
+    required this.color,
+    this.strokeWidth = 1,
+    this.gap = 5,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = strokeWidth
+      ..style = PaintingStyle.stroke;
+
+    final path = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(0, 0, size.width, size.height),
+          const Radius.circular(24),
+        ),
+      );
+
+    final dashPath = Path();
+
+    for (final metric in path.computeMetrics()) {
+      double distance = 0;
+      while (distance < metric.length) {
+        dashPath.addPath(
+          metric.extractPath(distance, distance + gap),
+          Offset.zero,
+        );
+        distance += gap * 2;
+      }
+    }
+
+    canvas.drawPath(dashPath, paint);
+  }
+
+  @override
+  bool shouldRepaint(CustomPainter oldDelegate) => false;
+}
