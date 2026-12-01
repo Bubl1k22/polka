@@ -53,6 +53,8 @@ class AppDrawer extends StatelessWidget {
                         AppStrings.t('Прочитанные', 'Finished'), context),
                     _buildDrawerItem(6, Icons.collections_bookmark_outlined,
                         AppStrings.t('Коллекции', 'Collections'), context),
+                    _buildDrawerItem(7, Icons.bar_chart_rounded,
+                        AppStrings.t('Статистика', 'Statistics'), context),
                   ],
                 ),
               ),

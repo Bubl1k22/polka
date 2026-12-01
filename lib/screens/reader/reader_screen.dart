@@ -8,6 +8,7 @@ import '../../models/parsed_book.dart';
 import '../../services/reader/book_paginator.dart';
 import '../../services/reader/reader_typography.dart';
 import '../../services/library_storage.dart';
+import '../../services/reading_stats.dart';
 import 'reader_themes.dart';
 import 'widgets/bottom_navigation_menu.dart';
 import 'widgets/settings_bottom_sheet.dart';
@@ -29,7 +30,9 @@ class ReaderScreen extends StatefulWidget {
   State<ReaderScreen> createState() => _ReaderScreenState();
 }
 
-class _ReaderScreenState extends State<ReaderScreen> {
+class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver {
+  final Set<int> _readPagesInSession = {};
+  DateTime? _sessionStart;
   final PageController _controller = PageController();
 
   ReaderTheme _currentTheme = readerThemes[0];
@@ -72,6 +75,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _sessionStart = DateTime.now();
     LibraryStorage.saveLastOpenedBookPath(widget.book.filePath);
     _loadSavedSettingsAndProgress();
 
@@ -85,6 +90,9 @@ class _ReaderScreenState extends State<ReaderScreen> {
         });
         _savePageProgress(page);
         _notifyProgress(page);
+        if (_readPagesInSession.add(page)) {
+          ReadingStats.recordPageRead(bookTitle: widget.book.title);
+        }
       }
     });
   }
@@ -103,8 +111,31 @@ class _ReaderScreenState extends State<ReaderScreen> {
     }
   }
 
+  void _flushReadingTime() {
+    if (_sessionStart == null) return;
+    final elapsed = DateTime.now().difference(_sessionStart!).inSeconds;
+    _sessionStart = null;
+    ReadingStats.recordReadingTime(
+      bookTitle: widget.book.title,
+      seconds: elapsed,
+    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.detached) {
+      _flushReadingTime();
+    } else if (state == AppLifecycleState.resumed) {
+      _sessionStart = DateTime.now();
+    }
+  }
+
   @override
   void dispose() {
+    _flushReadingTime();
+    WidgetsBinding.instance.removeObserver(this);
     _rebuildDebounce?.cancel();
     _controller.dispose();
     super.dispose();
