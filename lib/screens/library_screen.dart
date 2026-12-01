@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 import '../constants/app_colors.dart';
 import '../constants/app_strings.dart';
 import '../services/fb2_parser.dart';
-import '../widgets/book_card.dart';
 import '../widgets/add_button.dart';
+import '../widgets/book_card.dart';
 
 class LibraryScreen extends StatefulWidget {
-  final List < ParsedBook > books;
-  final Map < String, List < String > > collections;
+  final List<ParsedBook> books;
+  final Map<String, List<String>> collections;
   final Function(String collectionName, String bookPath) onToggleBookInCollection;
   final Function(String path) onAddBook;
   final Function(ParsedBook book) onDeleteBook;
@@ -35,10 +35,10 @@ class LibraryScreen extends StatefulWidget {
   });
 
   @override
-  State < LibraryScreen > createState() => _LibraryScreenState();
+  State<LibraryScreen> createState() => _LibraryScreenState();
 }
 
-class _LibraryScreenState extends State < LibraryScreen > {
+class _LibraryScreenState extends State<LibraryScreen> {
   bool _isSearching = false;
   final TextEditingController _searchController = TextEditingController();
   String _query = '';
@@ -136,6 +136,7 @@ class _LibraryScreenState extends State < LibraryScreen > {
               onToggleBookInCollection: widget.onToggleBookInCollection,
             );
           }
+
           return AddButton(onFilePicked: widget.onAddBook);
         },
       ),

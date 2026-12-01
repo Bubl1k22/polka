@@ -6,6 +6,7 @@ import '../../constants/app_strings.dart';
 import '../../services/fb2_parser.dart';
 import '../../services/hyphenator.dart';
 import '../../services/library_storage.dart';
+import '../../services/reading_stats.dart';
 import 'reader_themes.dart';
 import 'widgets/bottom_navigation_menu.dart';
 import 'widgets/settings_bottom_sheet.dart';
@@ -20,7 +21,7 @@ class _ChapterItem {
 class ReaderScreen extends StatefulWidget {
   final ParsedBook book;
   final double initialProgress;
-  final ValueChanged < double > onProgressChanged;
+  final ValueChanged<double> onProgressChanged;
 
   const ReaderScreen({
     super.key,
@@ -30,10 +31,12 @@ class ReaderScreen extends StatefulWidget {
   });
 
   @override
-  State < ReaderScreen > createState() => _ReaderScreenState();
+  State<ReaderScreen> createState() => _ReaderScreenState();
 }
 
-class _ReaderScreenState extends State < ReaderScreen > {
+class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver {
+  final Set<int> _readPagesInSession = {};
+  DateTime? _sessionStart;
   final PageController _controller = PageController();
 
   ReaderTheme _currentTheme = readerThemes[0];
@@ -48,7 +51,7 @@ class _ReaderScreenState extends State < ReaderScreen > {
 
   Timer? _rebuildDebounce;
   int _layoutGeneration = 0;
-  final Map < int, String > _hyphenCache = {};
+  final Map<int, String> _hyphenCache = {};
 
   TextStyle get _readerStyle => TextStyle(
     fontFamily: _currentFontFamily,
@@ -149,15 +152,17 @@ class _ReaderScreenState extends State < ReaderScreen > {
   double? _pendingProgressRatio;
   bool _settingsLoaded = false;
 
-  List < List < BookElement > > _pages = [];
-  List < _ChapterItem > _chapters = [];
-  Set < int > _bookmarks = {};
+  List<List<BookElement>> _pages = [];
+  List<_ChapterItem> _chapters = [];
+  Set<int> _bookmarks = {};
 
   String get _bookKey => widget.book.filePath;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _sessionStart = DateTime.now();
     LibraryStorage.saveLastOpenedBookPath(widget.book.filePath);
     _loadSavedSettingsAndProgress();
 
@@ -169,12 +174,38 @@ class _ReaderScreenState extends State < ReaderScreen > {
         });
         _savePageProgress(page);
         _notifyProgress(page);
+        if (_readPagesInSession.add(page)) {
+          ReadingStats.recordPageRead(bookTitle: widget.book.title);
+        }
       }
     });
   }
 
+  void _flushReadingTime() {
+    if (_sessionStart == null) return;
+    final elapsed = DateTime.now().difference(_sessionStart!).inSeconds;
+    _sessionStart = null;
+    ReadingStats.recordReadingTime(
+      bookTitle: widget.book.title,
+      seconds: elapsed,
+    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.detached) {
+      _flushReadingTime();
+    } else if (state == AppLifecycleState.resumed) {
+      _sessionStart = DateTime.now();
+    }
+  }
+
   @override
   void dispose() {
+    _flushReadingTime();
+    WidgetsBinding.instance.removeObserver(this);
     _rebuildDebounce?.cancel();
     _controller.dispose();
     super.dispose();
@@ -186,7 +217,7 @@ class _ReaderScreenState extends State < ReaderScreen > {
     widget.onProgressChanged(progress);
   }
 
-  Future < void > _loadSavedSettingsAndProgress() async {
+  Future<void> _loadSavedSettingsAndProgress() async {
     final prefs = await SharedPreferences.getInstance();
     final savedThemeName = prefs.getString('reader_theme_name');
     if (savedThemeName != null) {
@@ -204,7 +235,7 @@ class _ReaderScreenState extends State < ReaderScreen > {
     currentPage = prefs.getInt('progress_$_bookKey') ?? 0;
 
     final savedBookmarks = prefs.getStringList('bookmarks_$_bookKey') ?? [];
-    _bookmarks = savedBookmarks.map((e) => int.tryParse(e)).whereType < int >().toSet();
+    _bookmarks = savedBookmarks.map((e) => int.tryParse(e)).whereType<int>().toSet();
     _settingsLoaded = true;
 
     if (mounted) {
@@ -213,12 +244,12 @@ class _ReaderScreenState extends State < ReaderScreen > {
     }
   }
 
-  Future < void > _savePageProgress(int page) async {
+  Future<void> _savePageProgress(int page) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt('progress_$_bookKey', page);
   }
 
-  Future < void > _saveBookmarks() async {
+  Future<void> _saveBookmarks() async {
     final prefs = await SharedPreferences.getInstance();
     final sorted = _bookmarks.toList()..sort();
     await prefs.setStringList(
@@ -238,7 +269,7 @@ class _ReaderScreenState extends State < ReaderScreen > {
     _saveBookmarks();
   }
 
-  Future < void > _saveSettings() async {
+  Future<void> _saveSettings() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('reader_theme_name', _currentTheme.name);
     await prefs.setString('reader_font_family', _currentFontFamily);
@@ -260,7 +291,7 @@ class _ReaderScreenState extends State < ReaderScreen > {
     });
   }
 
-  Future < void > _calculateAllPages() async {
+  Future<void> _calculateAllPages() async {
     if (!_settingsLoaded || !mounted) return;
     final generation = ++_layoutGeneration;
 
@@ -269,9 +300,9 @@ class _ReaderScreenState extends State < ReaderScreen > {
     final safeHeight = mq.size.height - mq.padding.top - mq.padding.bottom;
     final maxHeight = safeHeight - 84;
 
-    final List < List < BookElement > > builtPages = [];
-    final List < _ChapterItem > builtChapters = [];
-    List < BookElement > currentPageElements = [];
+    final List<List<BookElement>> builtPages = [];
+    final List<_ChapterItem> builtChapters = [];
+    List<BookElement> currentPageElements = [];
     double usedHeight = 0;
 
     final bookTitlePainter = TextPainter(
@@ -863,7 +894,7 @@ class _ReaderScreenState extends State < ReaderScreen > {
     final isDarkTheme = _currentTheme.textColor.computeLuminance() > 0.5;
     final isBookmarked = _bookmarks.contains(currentPage);
 
-    return AnnotatedRegion < SystemUiOverlayStyle >(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
         statusBarIconBrightness: isDarkTheme ? Brightness.light : Brightness.dark,

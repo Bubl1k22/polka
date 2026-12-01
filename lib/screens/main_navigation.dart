@@ -8,6 +8,7 @@ import 'favorite_screen.dart';
 import 'finished_screen.dart';
 import 'library_screen.dart';
 import 'settings_screen.dart';
+import 'stats_screen.dart';
 import 'trash_screen.dart';
 
 class MainNavigationScreen extends StatefulWidget {
@@ -55,10 +56,12 @@ class MainNavigationScreen extends StatefulWidget {
 
 class _MainNavigationScreenState extends State<MainNavigationScreen> {
   int _selectedIndex = 0;
+  int _statsRefreshTick = 0;
 
   void _onDrawerItemTapped(int index) {
     setState(() {
       _selectedIndex = index;
+      if (index == 7) _statsRefreshTick++;
     });
   }
 
@@ -155,6 +158,11 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             onProgressChanged: widget.onProgressChanged,
             drawer: drawer,
             hamburgerIcon: _buildHamburgerIcon(),
+          ),
+          StatsScreen(
+            drawer: drawer,
+            hamburgerIcon: _buildHamburgerIcon(),
+            refreshTick: _statsRefreshTick,
           ),
         ],
       ),
