@@ -4,12 +4,10 @@ import '../services/reading_stats.dart';
 
 class ReadingHeatmapCard extends StatefulWidget {
   final StatsMap data;
-  final int weeks;
 
   const ReadingHeatmapCard({
     super.key,
     required this.data,
-    this.weeks = 20,
   });
 
   @override
@@ -17,17 +15,37 @@ class ReadingHeatmapCard extends StatefulWidget {
 }
 
 class _ReadingHeatmapCardState extends State<ReadingHeatmapCard> {
-  static const _months = [
+  static const _monthsNominative = [
+    'Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь',
+    'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь',
+  ];
+
+  static const _monthsGenitive = [
     'января', 'февраля', 'марта', 'апреля', 'мая', 'июня',
     'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря',
   ];
 
+  static const _weekdays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+
   late DateTime _selectedDate;
+  late DateTime _displayedMonth;
 
   @override
   void initState() {
     super.initState();
-    _selectedDate = DateTime.now();
+    final now = DateTime.now();
+    _selectedDate = DateTime(now.year, now.month, now.day);
+    _displayedMonth = DateTime(now.year, now.month, 1);
+  }
+
+  void _changeMonth(int delta) {
+    setState(() {
+      _displayedMonth = DateTime(
+        _displayedMonth.year,
+        _displayedMonth.month + delta,
+        1,
+      );
+    });
   }
 
   Color _colorForCount(int count, Color emptyColor) {
@@ -41,19 +59,27 @@ class _ReadingHeatmapCardState extends State<ReadingHeatmapCard> {
   String _formatDate(DateTime date) {
     final now = DateTime.now();
     if (ReadingStats.dateKey(date) == ReadingStats.dateKey(now)) {
-      return 'Сегодня, ${date.day} ${_months[date.month - 1]}';
+      return 'Сегодня, ${date.day} ${_monthsGenitive[date.month - 1]}';
     }
-    return '${date.day} ${_months[date.month - 1]} ${date.year}';
+    return '${date.day} ${_monthsGenitive[date.month - 1]} ${date.year}';
   }
 
   @override
   Widget build(BuildContext context) {
-    final emptyColor = Colors.white.withValues(alpha: 0.07);
+    final emptyColor = Colors.white.withValues(alpha: 0.06);
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final todayKey = ReadingStats.dateKey(today);
 
-    final today = DateTime.now();
-    final startOfThisWeek = today.subtract(Duration(days: today.weekday - 1));
-    final startDate =
-    startOfThisWeek.subtract(Duration(days: (widget.weeks - 1) * 7));
+    final isCurrentMonth =
+        _displayedMonth.year == today.year && _displayedMonth.month == today.month;
+
+    final firstDayOfMonth =
+    DateTime(_displayedMonth.year, _displayedMonth.month, 1);
+    final leadingEmpty = firstDayOfMonth.weekday - 1;
+    final daysInMonth =
+        DateTime(_displayedMonth.year, _displayedMonth.month + 1, 0).day;
+    final totalCells = leadingEmpty + daysInMonth;
 
     final selectedKey = ReadingStats.dateKey(_selectedDate);
     final selectedStats = widget.data[selectedKey] ?? const DayStats();
@@ -75,69 +101,121 @@ class _ReadingHeatmapCardState extends State<ReadingHeatmapCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Активность чтения',
-            style: TextStyle(
-              color: AppColors.textPrimary,
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                '${_monthsNominative[_displayedMonth.month - 1]} ${_displayedMonth.year}',
+                style: const TextStyle(
+                  color: AppColors.textPrimary,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              Row(
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.chevron_left_rounded, size: 24),
+                    color: AppColors.textPrimary,
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => _changeMonth(-1),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.chevron_right_rounded, size: 24),
+                    color: isCurrentMonth
+                        ? AppColors.textSecondary.withValues(alpha: 0.3)
+                        : AppColors.textPrimary,
+                    visualDensity: VisualDensity.compact,
+                    onPressed: isCurrentMonth ? null : () => _changeMonth(1),
+                  ),
+                ],
+              ),
+            ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            'Последние ${widget.weeks} недель · нажми на день для деталей',
-            style: const TextStyle(
-              color: AppColors.textSecondary,
-              fontSize: 12,
+          const SizedBox(height: 10),
+          Row(
+            children: _weekdays.map((day) {
+              return Expanded(
+                child: Center(
+                  child: Text(
+                    day,
+                    style: const TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 8),
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: totalCells,
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 7,
+              crossAxisSpacing: 6,
+              mainAxisSpacing: 6,
+              childAspectRatio: 1,
             ),
+            itemBuilder: (context, index) {
+              if (index < leadingEmpty) {
+                return const SizedBox.shrink();
+              }
+
+              final dayNumber = index - leadingEmpty + 1;
+              final date = DateTime(
+                _displayedMonth.year,
+                _displayedMonth.month,
+                dayNumber,
+              );
+              final isFuture = date.isAfter(today);
+              final key = ReadingStats.dateKey(date);
+              final count = isFuture ? 0 : (widget.data[key]?.pages ?? 0);
+              final isSelected = !isFuture && key == selectedKey;
+              final isToday = key == todayKey;
+
+              return GestureDetector(
+                onTap: isFuture
+                    ? null
+                    : () => setState(() => _selectedDate = date),
+                child: Container(
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: isFuture
+                        ? Colors.transparent
+                        : _colorForCount(count, emptyColor),
+                    borderRadius: BorderRadius.circular(10),
+                    border: isSelected
+                        ? Border.all(color: Colors.white, width: 1.5)
+                        : isToday
+                        ? Border.all(
+                      color: AppColors.orange.withValues(alpha: 0.6),
+                      width: 1,
+                    )
+                        : null,
+                  ),
+                  child: Text(
+                    '$dayNumber',
+                    style: TextStyle(
+                      color: isFuture
+                          ? AppColors.textSecondary.withValues(alpha: 0.3)
+                          : count > 15
+                          ? Colors.white
+                          : AppColors.textPrimary,
+                      fontSize: 13,
+                      fontWeight: isSelected || isToday || count > 0
+                          ? FontWeight.w600
+                          : FontWeight.w400,
+                    ),
+                  ),
+                ),
+              );
+            },
           ),
           const SizedBox(height: 14),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            reverse: true,
-            child: Row(
-              children: List.generate(widget.weeks, (weekIndex) {
-                return Padding(
-                  padding: const EdgeInsets.only(right: 4),
-                  child: Column(
-                    children: List.generate(7, (dayIndex) {
-                      final date = startDate.add(
-                        Duration(days: weekIndex * 7 + dayIndex),
-                      );
-                      final isFuture = date.isAfter(today);
-                      final key = ReadingStats.dateKey(date);
-                      final count =
-                      isFuture ? 0 : (widget.data[key]?.pages ?? 0);
-                      final isSelected = !isFuture && key == selectedKey;
-
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 4),
-                        child: GestureDetector(
-                          onTap: isFuture
-                              ? null
-                              : () => setState(() => _selectedDate = date),
-                          child: Container(
-                            width: 14,
-                            height: 14,
-                            decoration: BoxDecoration(
-                              color: isFuture
-                                  ? Colors.transparent
-                                  : _colorForCount(count, emptyColor),
-                              borderRadius: BorderRadius.circular(3),
-                              border: isSelected
-                                  ? Border.all(color: Colors.white, width: 1.5)
-                                  : null,
-                            ),
-                          ),
-                        ),
-                      );
-                    }),
-                  ),
-                );
-              }),
-            ),
-          ),
-          const SizedBox(height: 12),
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
