@@ -35,6 +35,8 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
   final Set<int> _readPagesInSession = {};
   DateTime? _sessionStart;
   String _selectedText = '';
+  Offset? _pointerDownPos;
+  DateTime? _pointerDownTime;
   final PageController _controller = PageController();
 
   ReaderTheme _currentTheme = readerThemes[0];
@@ -312,9 +314,9 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     });
   }
 
-  void _handleScreenTap(TapUpDetails details) {
+  void _handleScreenTap(Offset globalPosition) {
     final width = MediaQuery.of(context).size.width;
-    final dx = details.localPosition.dx;
+    final dx = globalPosition.dx;
 
     if (showMenu) {
       setState(() => showMenu = false);
@@ -845,15 +847,28 @@ child: child,
       ),
       child: Scaffold(
         backgroundColor: _currentTheme.backgroundColor,
-        body: GestureDetector(
-          behavior: HitTestBehavior.translucent,
-          onTapUp: _handleScreenTap,
-          child: Stack(
+        body: Stack(
             children: [
               SafeArea(
                 child: _pages.isEmpty
                     ? const Center(child: CircularProgressIndicator())
-                    : PageView.builder(
+                    : Listener(
+                        behavior: HitTestBehavior.translucent,
+                        onPointerDown: (event) {
+                          _pointerDownPos = event.position;
+                          _pointerDownTime = DateTime.now();
+                        },
+                        onPointerUp: (event) {
+                          if (_pointerDownPos == null || _pointerDownTime == null) return;
+                          final distance = (event.position - _pointerDownPos!).distance;
+                          final elapsed = DateTime.now().difference(_pointerDownTime!).inMilliseconds;
+                          _pointerDownPos = null;
+                          _pointerDownTime = null;
+                          if (distance > 12 || elapsed > 260) return;
+                          if (_selectedText.isNotEmpty) return;
+                          _handleScreenTap(event.position);
+                        },
+                        child: PageView.builder(
                         controller: _controller,
                         itemCount: _pages.length,
                         physics: const BouncingScrollPhysics(),
@@ -867,6 +882,7 @@ child: child,
                               typography: _typography,
                               horizontalPadding: _horizontalPadding));
                         },
+                      ),
                       ),
               ),
 
@@ -983,7 +999,6 @@ child: child,
                 ),
               ),
             ],
-          ),
         ),
       ),
     );

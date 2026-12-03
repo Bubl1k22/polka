@@ -2,6 +2,8 @@ import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:gal/gal.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../constants/app_colors.dart';
@@ -45,6 +47,7 @@ class _QuoteShareSheetState extends State<QuoteShareSheet> {
   final GlobalKey _cardKey = GlobalKey();
   int _selectedStyle = 0;
   bool _isSharing = false;
+  bool _isSaving = false;
 
   static const _styles = [
     _QuoteCardStyle(
@@ -78,29 +81,88 @@ class _QuoteShareSheetState extends State<QuoteShareSheet> {
     ),
   ];
 
+  Future<ui.Image?> _captureCardImage() async {
+    await WidgetsBinding.instance.endOfFrame;
+    final boundary =
+    _cardKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+    if (boundary == null) return null;
+    return boundary.toImage(pixelRatio: 2.5);
+  }
+
+  Future<void> _saveCard() async {
+    if (_isSaving || _isSharing) return;
+    final image = await _captureCardImage();
+    if (image == null) return;
+
+    setState(() => _isSaving = true);
+
+    try {
+      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+      final bytes = byteData?.buffer.asUint8List();
+      if (bytes == null) return;
+
+      await Gal.putImageBytes(
+        bytes,
+        name: 'polka_quote_${DateTime.now().millisecondsSinceEpoch}',
+      );
+
+      if (mounted) {
+        HapticFeedback.lightImpact();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              AppStrings.t('Сохранено в галерею', 'Saved to gallery'),
+            ),
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              AppStrings.t(
+                'Не удалось сохранить картинку',
+                'Failed to save image',
+              ),
+            ),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } finally {
+      image.dispose();
+      if (mounted) {
+        setState(() => _isSaving = false);
+      }
+    }
+  }
+
   Future<void> _shareCard() async {
-    if (_isSharing) return;
+    if (_isSharing || _isSaving) return;
+    final image = await _captureCardImage();
+    if (image == null) return;
+
     setState(() => _isSharing = true);
 
     try {
-      final boundary =
-      _cardKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
-      if (boundary == null) return;
-
-      final image = await boundary.toImage(pixelRatio: 3.0);
       final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-      if (byteData == null) return;
+      final bytes = byteData?.buffer.asUint8List();
+      if (bytes == null) return;
 
       final dir = await getTemporaryDirectory();
       final file = File(
         '${dir.path}/polka_quote_${DateTime.now().millisecondsSinceEpoch}.png',
       );
-      await file.writeAsBytes(byteData.buffer.asUint8List());
+      await file.writeAsBytes(bytes);
 
       await SharePlus.instance.share(
         ShareParams(files: [XFile(file.path)]),
       );
     } finally {
+      image.dispose();
       if (mounted) {
         setState(() => _isSharing = false);
       }
@@ -137,91 +199,99 @@ class _QuoteShareSheetState extends State<QuoteShareSheet> {
           ),
           const SizedBox(height: 20),
 
-          // Карточка для экспорта в PNG
-          RepaintBoundary(
-            key: _cardKey,
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
+          // Скругление оставляем только для превью, внутрь RepaintBoundary идёт чистый прямоугольник
+          ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: RepaintBoundary(
+              key: _cardKey,
+              child: Container(
+                width: double.infinity,
                 color: style.bg,
-                borderRadius: BorderRadius.circular(20),
-                image: style.bgImage != null
-                    ? DecorationImage(
-                  image: AssetImage(style.bgImage!),
-                  fit: BoxFit.cover,
-                )
-                    : null,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    '“',
-                    style: TextStyle(
-                      fontFamily: 'NotoSerif',
-                      fontSize: 42,
-                      height: 0.7,
-                      color: style.accent,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 280),
-                    child: Text(
-                      cleanQuote,
-                      overflow: TextOverflow.fade,
-                      style: TextStyle(
-                        fontFamily: 'NotoSerif',
-                        fontSize: cleanQuote.length > 220 ? 14 : 17,
-                        height: 1.5,
-                        color: style.text,
+                child: Stack(
+                  children: [
+                    if (style.bgImage != null)
+                      Positioned.fill(
+                        child: Image.asset(
+                          style.bgImage!,
+                          fit: BoxFit.cover,
+                          filterQuality: FilterQuality.medium,
+                        ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              widget.bookTitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                    Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '“',
+                            style: TextStyle(
+                              fontFamily: 'NotoSerif',
+                              fontSize: 42,
+                              height: 0.7,
+                              color: style.accent,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxHeight: 280),
+                            child: Text(
+                              cleanQuote,
+                              overflow: TextOverflow.fade,
                               style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
+                                fontFamily: 'NotoSerif',
+                                fontSize: cleanQuote.length > 220 ? 14 : 17,
+                                height: 1.5,
                                 color: style.text,
                               ),
                             ),
-                            if (hasAuthor) ...[
-                              const SizedBox(height: 2),
-                              Text(
-                                widget.author!,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: style.secondary,
+                          ),
+                          const SizedBox(height: 20),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      widget.bookTitle,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                        color: style.text,
+                                      ),
+                                    ),
+                                    if (hasAuthor) ...[
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        widget.author!,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: style.secondary,
+                                        ),
+                                      ),
+                                    ],
+                                  ],
                                 ),
                               ),
+                              const SizedBox(width: 12),
+                              Image.asset(
+                                'assets/images/logo.png',
+                                height: 22,
+                                color: style.accent,
+                              ),
                             ],
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 12),
-                      Image.asset(
-                        'assets/images/logo.png',
-                        height: 22,
-                        color: style.accent,
-                      ),
-                    ],
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -261,37 +331,70 @@ class _QuoteShareSheetState extends State<QuoteShareSheet> {
 
           const SizedBox(height: 18),
 
-          SizedBox(
-            width: double.infinity,
-            height: 50,
-            child: ElevatedButton.icon(
-              onPressed: _isSharing ? null : _shareCard,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.orange,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
+          // Кнопки: скачать в галерею + поделиться
+          Row(
+            children: [
+              SizedBox(
+                width: 50,
+                height: 50,
+                child: ElevatedButton(
+                  onPressed: (_isSaving || _isSharing) ? null : _saveCard,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF2C2C2E),
+                    foregroundColor: Colors.white,
+                    padding: EdgeInsets.zero,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    elevation: 0,
+                  ),
+                  child: _isSaving
+                      ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                      : const Icon(Icons.download_rounded, size: 22),
                 ),
-                elevation: 0,
               ),
-              icon: _isSharing
-                  ? const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: Colors.white,
-                ),
-              )
-                  : const Icon(Icons.ios_share_rounded, size: 20),
-              label: Text(
-                AppStrings.t('Поделиться цитатой', 'Share quote'),
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
+              const SizedBox(width: 10),
+              Expanded(
+                child: SizedBox(
+                  height: 50,
+                  child: ElevatedButton.icon(
+                    onPressed: (_isSharing || _isSaving) ? null : _shareCard,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.orange,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      elevation: 0,
+                    ),
+                    icon: _isSharing
+                        ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                        : const Icon(Icons.ios_share_rounded, size: 20),
+                    label: Text(
+                      AppStrings.t('Поделиться цитатой', 'Share quote'),
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
                 ),
               ),
-            ),
+            ],
           ),
         ],
       ),
