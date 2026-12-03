@@ -9,6 +9,7 @@ import '../../services/reader/book_paginator.dart';
 import '../../services/reader/reader_typography.dart';
 import '../../services/library_storage.dart';
 import '../../services/reading_stats.dart';
+import '../../widgets/quote_share_sheet.dart';
 import 'reader_themes.dart';
 import 'widgets/bottom_navigation_menu.dart';
 import 'widgets/settings_bottom_sheet.dart';
@@ -33,6 +34,7 @@ class ReaderScreen extends StatefulWidget {
 class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver {
   final Set<int> _readPagesInSession = {};
   DateTime? _sessionStart;
+  String _selectedText = '';
   final PageController _controller = PageController();
 
   ReaderTheme _currentTheme = readerThemes[0];
@@ -717,6 +719,116 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
     );
   }
 
+  void _showQuoteSheet(String text) {
+    HapticFeedback.mediumImpact();
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (_) => QuoteShareSheet(
+        quoteText: text,
+        bookTitle: widget.book.title,
+        author: widget.book.author,
+      ),
+    );
+  }
+  Widget _buildToolbarButton({
+    required IconData icon,
+    required String label,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 17, color: color),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                color: color,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSelectablePage(Widget child) => Theme(
+                              data: Theme.of(context).copyWith(
+                                textSelectionTheme: TextSelectionThemeData(
+                                  selectionColor: const Color(0xFFFF7E35).withOpacity(0.25),
+                                  selectionHandleColor: const Color(0xFFFF7E35),
+                                  cursorColor: const Color(0xFFFF7E35),
+                                ),
+                              ),
+                              child: SelectionArea(
+                                onSelectionChanged: (content) {
+                                  _selectedText = content?.plainText ?? '';
+                                },
+                                contextMenuBuilder: (context, selectableRegionState) {
+                                  final anchors = selectableRegionState.contextMenuAnchors;
+                                  return TextSelectionToolbar(
+                                    anchorAbove: anchors.primaryAnchor,
+                                    anchorBelow: anchors.secondaryAnchor ?? anchors.primaryAnchor,
+                                    toolbarBuilder: (context, child) {
+                                      return Material(
+                                        color: const Color(0xFF1E1E20),
+                                        elevation: 8,
+                                        shadowColor: Colors.black54,
+                                        borderRadius: BorderRadius.circular(14),
+                                        child: Container(
+                                          decoration: BoxDecoration(
+                                            borderRadius: BorderRadius.circular(14),
+                                            border: Border.all(
+                                              color: Colors.white.withOpacity(0.08),
+                                            ),
+                                          ),
+                                          child: child,
+                                        ),
+                                      );
+                                    },
+                                    children: [
+                                      _buildToolbarButton(
+                                        icon: Icons.format_quote_rounded,
+                                        label: AppStrings.t('Цитата', 'Quote'),
+                                        color: const Color(0xFFFF7E35),
+                                        onTap: () {
+                                          final text = _selectedText.trim();
+                                          selectableRegionState.hideToolbar();
+                                          if (text.isNotEmpty) {
+                                            _showQuoteSheet(text);
+                                          }
+                                        },
+                                      ),
+                                      _buildToolbarButton(
+                                        icon: Icons.copy_rounded,
+                                        label: AppStrings.t('Копировать', 'Copy'),
+                                        color: Colors.white,
+                                        onTap: () {
+                                          final clean = _selectedText.replaceAll('\u00AD', '').trim();
+                                          selectableRegionState.hideToolbar();
+                                          if (clean.isNotEmpty) {
+                                            Clipboard.setData(ClipboardData(text: clean));
+                                            HapticFeedback.lightImpact();
+                                          }
+                                        },
+                                      ),
+                                    ],
+                                  );
+                                },
+child: child,
+),
+);
+
   @override
   Widget build(BuildContext context) {
     final totalPages = _pages.isEmpty ? null : _pages.length;
@@ -748,12 +860,12 @@ class _ReaderScreenState extends State<ReaderScreen> with WidgetsBindingObserver
                         itemBuilder: (context, index) {
                           final page = _pages[index];
 
-                          return ReaderPage(
+                          return _buildSelectablePage(ReaderPage(
                               book: widget.book,
                               index: index,
                               elements: page,
                               typography: _typography,
-                              horizontalPadding: _horizontalPadding);
+                              horizontalPadding: _horizontalPadding));
                         },
                       ),
               ),
