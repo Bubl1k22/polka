@@ -1,17 +1,89 @@
-# polka
+# Polka
 
-A new Flutter project.
+Офлайн-читалка на Flutter: библиотека, избранное, авторы, коллекции, корзина,
+оглавление, закладки и настройка оформления чтения. Интерфейс на русском и английском.
 
-## Getting Started
+Поддерживаются FB2 (UTF-8 и Windows-1251), FB2 в ZIP и обычные EPUB 2/3 с
+перетекающим текстом: порядок глав из spine, NAV/NCX, обложки, локальные
+растровые изображения и SVG, списки и цитаты. Книга отображается в оформлении
+Polka. Произвольные CSS, фиксированная вёрстка, встроенные шрифты, интерактивные
+сценарии и зашифрованное содержимое не поддерживаются. Сетевые ресурсы не загружаются.
 
-This project is a starting point for a Flutter application.
+## Запуск
 
-A few resources to get you started if this is your first Flutter project:
+Используется Flutter **3.50.3**, Android SDK и JDK 21. Версии зависимостей закреплены
+в `pubspec.lock`. Android — проверенная в этом изменении платформа; шаблоны других
+платформ присутствуют, но их сборки не включены в CI.
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+```sh
+flutter pub get --enforce-lockfile
+flutter devices
+flutter run -d emulator-5554
+```
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Проверки
+
+```sh
+dart format --output=none --set-exit-if-changed lib test
+flutter analyze --no-fatal-infos
+flutter test --coverage
+python3 tool/check_coverage.py
+python3 -m unittest discover -s tool/tests -v
+```
+
+Тесты используют собственные небольшие книги, временные файлы и подменяют только
+границу платформы: выбор файлов, путь каталога приложения, SharedPreferences и
+системные вызовы. Проверяются итоговый текст, порядок чтения, состояние на диске,
+навигация и восстановление после перезапуска. Регрессии читалки проверяются на
+портретном, горизонтальном и узком экранах, с увеличенным текстом.
+
+CI требует минимум **85% строк всего приложения** и **95% строк моделей и сервисов**.
+Покрытие дополняет сценарные проверки; оно не доказывает совместимость со всеми
+существующими EPUB и не заменяет проверку нативного выбора файлов в эмуляторе.
+Информационные предупреждения Flutter о будущей миграции Material API пока
+допустимы; ошибки и предупреждения анализатора останавливают CI.
+
+## CI и релизы
+
+[Workflow](.github/workflows/ci.yml) запускается для PR и каждого push в `main`.
+Сначала выполняются все проверки. В PR собирается debug APK, доступный в Actions
+Artifacts. После успешного push в `main` собираются подписанные APK и AAB и
+публикуется отдельный development prerelease `build-<номер>-<SHA>`.
+
+В релиз входят:
+
+- универсальный APK для установки на Android;
+- AAB для последующей загрузки в сервис распространения;
+- `build-info.json` с версией, номером сборки, SHA, SDK, временем и ссылкой на запуск;
+- `CHANGELOG.md` с последними изменениями;
+- `SHA256SUMS` для проверки файлов.
+
+GitHub также предоставляет стандартные архивы исходного кода. Отчёты тестов и
+покрытия в релиз не попадают. Публикация выполняется только после проверок и сборки;
+PR из форков не получают ключи подписи. Номер Android-сборки равен `github.run_number`.
+Не пересоздавайте workflow со сбросом нумерации, если уже распространяли APK.
+
+Для подписи требуются repository secrets `ANDROID_KEYSTORE_BASE64`,
+`ANDROID_STORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`.
+Следует сохранить резервную копию keystore и паролей: обновление установленного
+приложения требует того же ключа. Ключи и пароли не должны попадать в Git.
+
+Локальная release-сборка читает `ANDROID_KEYSTORE_PATH`, `ANDROID_STORE_PASSWORD`,
+`ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` либо игнорируемый `android/key.properties`:
+
+```properties
+storeFile=/absolute/path/to/release.jks
+storePassword=local-password
+keyAlias=polka-ci
+keyPassword=local-password
+```
+
+```sh
+flutter build apk --release
+flutter build appbundle --release
+```
+
+При отсутствии подписи release-сборка завершается ошибкой. Debug-сборка доступна
+без ключа. CI ключ не публикует и удаляет из временного каталога после сборки.
+
+Описание границ модулей и добавления новых форматов — в [архитектуре](docs/architecture.md).
