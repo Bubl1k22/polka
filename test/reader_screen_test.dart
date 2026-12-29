@@ -23,10 +23,12 @@ ParsedBook book({bool short = false}) => ParsedBook(
     );
 
 Future<void> openReader(WidgetTester tester,
-    {bool short = false, ValueChanged<double>? onProgress}) async {
+    {bool short = false,
+    ParsedBook? document,
+    ValueChanged<double>? onProgress}) async {
   await tester.pumpWidget(MaterialApp(
     home: ReaderScreen(
-      book: book(short: short),
+      book: document ?? book(short: short),
       onProgressChanged: onProgress ?? (_) {},
     ),
   ));
@@ -39,7 +41,7 @@ int pageCount(WidgetTester tester) => tester
     .estimatedChildCount!;
 
 Future<void> openContents(WidgetTester tester) async {
-  await tester.tapAt(const Offset(200, 400));
+  await tester.tapAt(tester.getCenter(find.byType(PageView)));
   await tester.pumpAndSettle();
   await tester.tap(find.byIcon(Icons.list_rounded));
   await tester.pumpAndSettle();
@@ -57,6 +59,134 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     AppStrings.lang.value = 'ru';
+  });
+
+  testWidgets('reader settings change layout and persist across restart',
+      (tester) async {
+    tester.view.physicalSize = const Size(400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await openReader(tester);
+    final originalCount = pageCount(tester);
+    await tester.tapAt(tester.getCenter(find.byType(PageView)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.settings_outlined));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Белый'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Noto Serif'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.add_circle_outline).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.add_circle_outline).at(1));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.add_circle_outline).at(2));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Использовать системную яркость'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(Slider).last, const Offset(-60, 0));
+    await tester.pumpAndSettle();
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('reader_theme_name'), 'Белый');
+    expect(prefs.getString('reader_font_family'), 'Roboto');
+    expect(prefs.getDouble('reader_font_size_multiplier'), closeTo(0.9, 0.001));
+    expect(prefs.getDouble('reader_line_height'), closeTo(1.7, 0.001));
+    expect(prefs.getDouble('reader_horizontal_padding'), 24);
+    expect(prefs.getBool('reader_use_system_brightness'), isFalse);
+    expect(prefs.getDouble('reader_brightness_value'), lessThan(0.8));
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pumpAndSettle();
+    expect(pageCount(tester), greaterThan(originalCount));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await openReader(tester);
+    await tester.tapAt(tester.getCenter(find.byType(PageView)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.settings_outlined));
+    await tester.pumpAndSettle();
+    expect(find.text('Roboto'), findsOneWidget);
+    expect(find.text('90%'), findsOneWidget);
+  });
+
+  testWidgets('bookmark can be created, revisited after paging and deleted',
+      (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await openReader(tester);
+    await tester.drag(find.byType(PageView), const Offset(-380, 0));
+    await tester.pumpAndSettle();
+    await tester.tapAt(tester.getCenter(find.byType(PageView)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.bookmark_border_rounded).last);
+    await tester.pumpAndSettle();
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString('reader_position_reader.fb2');
+    expect(prefs.getStringList('bookmarks_reader.fb2'), [saved]);
+    await tester.tapAt(tester.getCenter(find.byType(PageView)));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(PageView), const Offset(-380, 0));
+    await tester.pumpAndSettle();
+    await openContents(tester);
+    await tester.tap(find.text('Закладки (1)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(ListTile));
+    await tester.pumpAndSettle();
+    expect(prefs.getString('reader_position_reader.fb2'), saved);
+    await openContents(tester);
+    await tester.tap(find.text('Закладки (1)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.delete_outline_rounded));
+    await tester.pumpAndSettle();
+    expect(prefs.getStringList('bookmarks_reader.fb2'), isEmpty);
+    expect(find.text('Пока нет закладок'), findsOneWidget);
+  });
+
+  testWidgets(
+      'keeps unmappable legacy bookmarks when the first layout is shorter',
+      (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({
+      'bookmarks_reader.fb2': ['999']
+    });
+    await openReader(tester);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getStringList('bookmarks_reader.fb2'), contains('999'));
+    await openContents(tester);
+    await tester.tap(find.text('Закладки (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Страница 1000'), findsOneWidget);
+  });
+
+  testWidgets('long first-page title and body remain reachable in landscape',
+      (tester) async {
+    tester.view.physicalSize = const Size(800, 300);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final longBook = ParsedBook(
+        filePath: 'long.fb2',
+        title: List.filled(80, 'Very long title').join(' '),
+        author: 'Test',
+        elements: [ParagraphElement('The final body paragraph is reachable.')],
+        images: {},
+        chapters: [],
+        cover: null);
+    await openReader(tester, document: longBook);
+    expect(tester.takeException(), isNull);
+    final pageScroll = find
+        .descendant(
+            of: find.byType(PageView),
+            matching: find.byType(SingleChildScrollView))
+        .first;
+    await tester.drag(pageScroll, const Offset(0, -10000));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('The final body paragraph').hitTestable(),
+        findsOneWidget);
   });
 
   testWidgets('a one-page book reaches completed progress', (tester) async {
