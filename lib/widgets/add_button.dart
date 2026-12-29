@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../constants/app_colors.dart';
 import '../constants/app_strings.dart';
 import 'dashed_rect_painter.dart';
+import '../services/books/book_loader.dart';
 
 class AddButton extends StatelessWidget {
   final Function(String path) onFilePicked;
@@ -19,18 +20,21 @@ class AddButton extends StatelessWidget {
       onTap: () async {
         // Android providers may classify FB2 as generic binary data or XML.
         // The parser validates the selected contents before importing a book.
+        final formats = const BookLoader().supportedFormats;
         final typeGroup =
             !kIsWeb && defaultTargetPlatform == TargetPlatform.android
-                ? const XTypeGroup(label: 'books', mimeTypes: [
-                    'application/x-fictionbook+xml',
-                    'application/fb2+xml',
+                ? XTypeGroup(label: 'books', mimeTypes: [
+                    ...formats.expand((format) => format.mimeTypes),
                     'application/octet-stream',
                     'application/xml',
                     'text/xml',
                     'application/zip',
                     'application/x-zip-compressed',
                   ])
-                : const XTypeGroup(label: 'books', extensions: ['fb2', 'zip']);
+                : XTypeGroup(label: 'books', extensions: [
+                    ...formats.map((format) => format.extension),
+                    'zip'
+                  ]);
 
         final file = await openFile(acceptedTypeGroups: [typeGroup]);
 

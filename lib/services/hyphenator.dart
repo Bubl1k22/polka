@@ -19,7 +19,7 @@ class RussianHyphenator {
     final len = word.length;
     if (len < 4) return word;
 
-    final vowelIndices = < int >[];
+    final vowelIndices = <int>[];
     for (int i = 0; i < len; i++) {
       if (_isVowel(word[i])) {
         vowelIndices.add(i);
@@ -28,7 +28,7 @@ class RussianHyphenator {
 
     if (vowelIndices.length < 2) return word;
 
-    final breakPoints = < int >{};
+    final breakPoints = <int>{};
 
     for (int k = 0; k < vowelIndices.length - 1; k++) {
       final v1 = vowelIndices[k];

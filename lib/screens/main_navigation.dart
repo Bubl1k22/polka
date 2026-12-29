@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../constants/app_colors.dart';
-import '../services/fb2_parser.dart';
+import '../models/parsed_book.dart';
 import '../widgets/app_drawer.dart';
 import 'authors_screen.dart';
 import 'collections_screen.dart';
@@ -18,7 +18,8 @@ class MainNavigationScreen extends StatefulWidget {
 
   final Function(String name) onCreateCollection;
   final Function(String name) onDeleteCollection;
-  final Function(String collectionName, String bookPath) onToggleBookInCollection;
+  final Function(String collectionName, String bookPath)
+      onToggleBookInCollection;
   final Function(String path) onAddBook;
   final Function(ParsedBook book) onDeleteBook;
   final Function(ParsedBook book) onRestoreBook;

@@ -7,7 +7,9 @@ import 'constants/app_colors.dart';
 import 'constants/app_strings.dart';
 import 'screens/main_navigation.dart';
 import 'screens/reader/reader_screen.dart';
-import 'services/fb2_parser.dart';
+import 'models/parsed_book.dart';
+import 'services/books/book_loader.dart';
+import 'services/books/book_decoder.dart';
 import 'services/library_storage.dart';
 
 Future<void> main() async {
@@ -30,7 +32,8 @@ Future<void> main() async {
 }
 
 class PolkaApp extends StatefulWidget {
-  const PolkaApp({super.key});
+  final BookLoader bookLoader;
+  const PolkaApp({super.key, this.bookLoader = const BookLoader()});
 
   @override
   State<PolkaApp> createState() => _PolkaAppState();
@@ -39,7 +42,7 @@ class PolkaApp extends StatefulWidget {
 class _PolkaAppState extends State<PolkaApp> {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   final GlobalKey<ScaffoldMessengerState> _scaffoldMessengerKey =
-  GlobalKey<ScaffoldMessengerState>();
+      GlobalKey<ScaffoldMessengerState>();
 
   final List<ParsedBook> _books = [];
   Set<String> _favoritePaths = {};
@@ -96,8 +99,7 @@ class _PolkaAppState extends State<PolkaApp> {
       if (!await file.exists()) continue;
       try {
         final bytes = await file.readAsBytes();
-        final xml = decodeFb2Bytes(bytes);
-        loadedBooks.add(parseFb2(xml, filePath: path));
+        loadedBooks.add(widget.bookLoader.load(bytes, filePath: path));
       } catch (e) {
         debugPrint('Ошибка загрузки книги $path: $e');
       }
@@ -132,11 +134,10 @@ class _PolkaAppState extends State<PolkaApp> {
     }
   }
 
-  Future < void > _addBook(String sourcePath) async {
+  Future<void> _addBook(String sourcePath) async {
     try {
       final sourceBytes = await File(sourcePath).readAsBytes();
-      final xml = decodeFb2Bytes(sourceBytes);
-      final preview = parseFb2(xml, filePath: sourcePath);
+      final preview = widget.bookLoader.load(sourceBytes, filePath: sourcePath);
 
       if (preview.elements.isEmpty) {
         throw const FormatException('Empty book content');
@@ -146,8 +147,8 @@ class _PolkaAppState extends State<PolkaApp> {
       final newAuthor = preview.author.trim().toLowerCase();
 
       final existingIndex = _books.indexWhere(
-            (b) =>
-        b.title.trim().toLowerCase() == newTitle &&
+        (b) =>
+            b.title.trim().toLowerCase() == newTitle &&
             b.author.trim().toLowerCase() == newAuthor,
       );
 
@@ -172,8 +173,9 @@ class _PolkaAppState extends State<PolkaApp> {
         return;
       }
 
-      final savedPath = await LibraryStorage.importBookFile(sourcePath);
-      final parsed = parseFb2(xml, filePath: savedPath);
+      final savedPath = await LibraryStorage.importBookFile(sourcePath,
+          extension: preview.format.extension);
+      final parsed = preview.withFilePath(savedPath);
 
       if (!mounted) return;
       setState(() {
@@ -188,11 +190,15 @@ class _PolkaAppState extends State<PolkaApp> {
         ),
       );
     } catch (e) {
-      debugPrint('Ошибка парсинга: $e');
+      debugPrint('Ошибка импорта книги: $e');
       _showSnackBar(
         AppStrings.t(
-          'Не удалось открыть файл. Проверьте формат FB2',
-          'Failed to open file. Please check the FB2 format',
+          e is BookLoadException && e.reason == BookLoadFailure.encryptedBook
+              ? 'Книги EPUB с зашифрованным содержимым не поддерживаются'
+              : 'Не удалось открыть книгу. Поддерживаются FB2, FB2 ZIP и EPUB',
+          e is BookLoadException && e.reason == BookLoadFailure.encryptedBook
+              ? 'EPUB books with encrypted content are not supported'
+              : 'Failed to open book. Supported formats: FB2, FB2 ZIP and EPUB',
         ),
         isError: true,
       );

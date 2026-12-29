@@ -1,9 +1,10 @@
+import 'book_image.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import '../constants/app_colors.dart';
 import '../constants/app_strings.dart';
 import '../screens/reader/reader_screen.dart';
-import '../services/fb2_parser.dart';
+import '../models/parsed_book.dart';
 
 class BookCard extends StatelessWidget {
   final ParsedBook book;
@@ -11,9 +12,10 @@ class BookCard extends StatelessWidget {
   final double progress;
   final VoidCallback onFavoriteToggle;
   final VoidCallback onDelete;
-  final ValueChanged < double > onProgressChanged;
-  final Map < String, List < String > >? collections;
-  final Function(String collectionName, String bookPath)? onToggleBookInCollection;
+  final ValueChanged<double> onProgressChanged;
+  final Map<String, List<String>>? collections;
+  final Function(String collectionName, String bookPath)?
+      onToggleBookInCollection;
 
   const BookCard({
     super.key,
@@ -117,12 +119,12 @@ class BookCard extends StatelessWidget {
                       height: 96,
                       color: Colors.black.withOpacity(0.3),
                       child: book.cover != null
-                          ? Image.memory(book.cover!, fit: BoxFit.cover)
+                          ? BookImage(data: book.cover!, fit: BoxFit.cover)
                           : const Icon(
-                        Icons.book_rounded,
-                        color: Colors.white24,
-                        size: 32,
-                      ),
+                              Icons.book_rounded,
+                              color: Colors.white24,
+                              size: 32,
+                            ),
                     ),
                   ),
                   const SizedBox(width: 16),
@@ -220,45 +222,46 @@ class BookCard extends StatelessWidget {
                   Expanded(
                     child: names.isEmpty
                         ? Center(
-                      child: Text(
-                        AppStrings.t(
-                          'Сначала создайте коллекцию в меню',
-                          'Create a collection in the menu first',
-                        ),
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: AppColors.textSecondary,
-                          fontSize: 14,
-                        ),
-                      ),
-                    )
-                        : ListView.builder(
-                      itemCount: names.length,
-                      itemBuilder: (_, index) {
-                        final name = names[index];
-                        final paths = map[name] ?? [];
-                        final isInCollection = paths.contains(book.filePath);
-
-                        return CheckboxListTile(
-                          value: isInCollection,
-                          activeColor: AppColors.orange,
-                          checkColor: const Color(0xFF802E00),
-                          title: Text(
-                            name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: AppColors.textPrimary,
-                              fontSize: 15,
+                            child: Text(
+                              AppStrings.t(
+                                'Сначала создайте коллекцию в меню',
+                                'Create a collection in the menu first',
+                              ),
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: AppColors.textSecondary,
+                                fontSize: 14,
+                              ),
                             ),
+                          )
+                        : ListView.builder(
+                            itemCount: names.length,
+                            itemBuilder: (_, index) {
+                              final name = names[index];
+                              final paths = map[name] ?? [];
+                              final isInCollection =
+                                  paths.contains(book.filePath);
+
+                              return CheckboxListTile(
+                                value: isInCollection,
+                                activeColor: AppColors.orange,
+                                checkColor: const Color(0xFF802E00),
+                                title: Text(
+                                  name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: AppColors.textPrimary,
+                                    fontSize: 15,
+                                  ),
+                                ),
+                                onChanged: (_) {
+                                  onToggle(name, book.filePath);
+                                  setSheetState(() {});
+                                },
+                              );
+                            },
                           ),
-                          onChanged: (_) {
-                            onToggle(name, book.filePath);
-                            setSheetState(() {});
-                          },
-                        );
-                      },
-                    ),
                   ),
                 ],
               ),
@@ -372,21 +375,22 @@ class BookCard extends StatelessWidget {
                 height: cardHeight,
                 color: Colors.black.withOpacity(0.3),
                 child: book.cover != null
-                    ? Image.memory(
-                  book.cover!,
-                  fit: BoxFit.cover,
-                  width: 110,
-                  height: cardHeight,
-                )
+                    ? BookImage(
+                        data: book.cover!,
+                        fit: BoxFit.cover,
+                        width: 110,
+                        height: cardHeight,
+                      )
                     : const Icon(
-                  Icons.book_rounded,
-                  color: Colors.white12,
-                  size: 40,
-                ),
+                        Icons.book_rounded,
+                        color: Colors.white12,
+                        size: 40,
+                      ),
               ),
               Expanded(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -452,7 +456,7 @@ class BookCard extends StatelessWidget {
                             child: LinearProgressIndicator(
                               value: progress,
                               backgroundColor: AppColors.divider,
-                              valueColor: const AlwaysStoppedAnimation < Color >(
+                              valueColor: const AlwaysStoppedAnimation<Color>(
                                 AppColors.orange,
                               ),
                               minHeight: 6,

@@ -39,13 +39,20 @@ class AppDrawer extends StatelessWidget {
               Expanded(
                 child: ListView(
                   children: [
-                    _buildDrawerItem(0, Icons.grid_view_rounded, AppStrings.t('Моя библиотека', 'My Library'), context),
-                    _buildDrawerItem(1, Icons.favorite_border_rounded, AppStrings.t('Избранное', 'Favorites'), context),
-                    _buildDrawerItem(2, Icons.brush_outlined, AppStrings.t('Авторы', 'Authors'), context),
-                    _buildDrawerItem(3, Icons.delete_outline_rounded, AppStrings.t('Корзина', 'Trash'), context),
-                    _buildDrawerItem(4, Icons.settings_outlined, AppStrings.t('Настройки', 'Settings'), context),
-                    _buildDrawerItem(5, Icons.check_box_outlined, AppStrings.t('Прочитанные', 'Finished'), context),
-                    _buildDrawerItem(6, Icons.collections_bookmark_outlined, AppStrings.t('Коллекции', 'Collections'), context),
+                    _buildDrawerItem(0, Icons.grid_view_rounded,
+                        AppStrings.t('Моя библиотека', 'My Library'), context),
+                    _buildDrawerItem(1, Icons.favorite_border_rounded,
+                        AppStrings.t('Избранное', 'Favorites'), context),
+                    _buildDrawerItem(2, Icons.brush_outlined,
+                        AppStrings.t('Авторы', 'Authors'), context),
+                    _buildDrawerItem(3, Icons.delete_outline_rounded,
+                        AppStrings.t('Корзина', 'Trash'), context),
+                    _buildDrawerItem(4, Icons.settings_outlined,
+                        AppStrings.t('Настройки', 'Settings'), context),
+                    _buildDrawerItem(5, Icons.check_box_outlined,
+                        AppStrings.t('Прочитанные', 'Finished'), context),
+                    _buildDrawerItem(6, Icons.collections_bookmark_outlined,
+                        AppStrings.t('Коллекции', 'Collections'), context),
                   ],
                 ),
               ),
@@ -56,7 +63,8 @@ class AppDrawer extends StatelessWidget {
     );
   }
 
-  Widget _buildDrawerItem(int index, IconData icon, String title, BuildContext context) {
+  Widget _buildDrawerItem(
+      int index, IconData icon, String title, BuildContext context) {
     final isActive = selectedIndex == index;
     final color = isActive ? AppColors.orange : AppColors.textPrimary;
 

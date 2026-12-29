@@ -1,14 +1,15 @@
 import 'package:flutter/material.dart';
 import '../constants/app_colors.dart';
 import '../constants/app_strings.dart';
-import '../services/fb2_parser.dart';
+import '../models/parsed_book.dart';
 import '../widgets/book_card.dart';
 import '../widgets/add_button.dart';
 
 class LibraryScreen extends StatefulWidget {
-  final List < ParsedBook > books;
-  final Map < String, List < String > > collections;
-  final Function(String collectionName, String bookPath) onToggleBookInCollection;
+  final List<ParsedBook> books;
+  final Map<String, List<String>> collections;
+  final Function(String collectionName, String bookPath)
+      onToggleBookInCollection;
   final Function(String path) onAddBook;
   final Function(ParsedBook book) onDeleteBook;
   final Function(ParsedBook book) onToggleFavorite;
@@ -35,10 +36,10 @@ class LibraryScreen extends StatefulWidget {
   });
 
   @override
-  State < LibraryScreen > createState() => _LibraryScreenState();
+  State<LibraryScreen> createState() => _LibraryScreenState();
 }
 
-class _LibraryScreenState extends State < LibraryScreen > {
+class _LibraryScreenState extends State<LibraryScreen> {
   bool _isSearching = false;
   final TextEditingController _searchController = TextEditingController();
   String _query = '';
@@ -64,9 +65,9 @@ class _LibraryScreenState extends State < LibraryScreen > {
     final filteredBooks = _query.isEmpty
         ? widget.books
         : widget.books.where((book) {
-      return book.title.toLowerCase().contains(_query) ||
-          book.author.toLowerCase().contains(_query);
-    }).toList();
+            return book.title.toLowerCase().contains(_query) ||
+                book.author.toLowerCase().contains(_query);
+          }).toList();
 
     return Scaffold(
       drawer: widget.drawer,
@@ -82,23 +83,26 @@ class _LibraryScreenState extends State < LibraryScreen > {
         ),
         title: _isSearching
             ? TextField(
-          controller: _searchController,
-          autofocus: true,
-          style: const TextStyle(color: AppColors.textPrimary, fontSize: 16),
-          cursorColor: AppColors.orange,
-          decoration: InputDecoration(
-            hintText: AppStrings.t('Поиск книг...', 'Search books...'),
-            hintStyle: const TextStyle(color: AppColors.textSecondary, fontSize: 16),
-            border: InputBorder.none,
-          ),
-          onChanged: (value) {
-            setState(() => _query = value.trim().toLowerCase());
-          },
-        )
+                controller: _searchController,
+                autofocus: true,
+                style:
+                    const TextStyle(color: AppColors.textPrimary, fontSize: 16),
+                cursorColor: AppColors.orange,
+                decoration: InputDecoration(
+                  hintText: AppStrings.t('Поиск книг...', 'Search books...'),
+                  hintStyle: const TextStyle(
+                      color: AppColors.textSecondary, fontSize: 16),
+                  border: InputBorder.none,
+                ),
+                onChanged: (value) {
+                  setState(() => _query = value.trim().toLowerCase());
+                },
+              )
             : Text(
-          AppStrings.t('Моя библиотека', 'My Library'),
-          style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 22),
-        ),
+                AppStrings.t('Моя библиотека', 'My Library'),
+                style:
+                    const TextStyle(fontWeight: FontWeight.w500, fontSize: 22),
+              ),
         actions: [
           IconButton(
             icon: Icon(
@@ -113,32 +117,36 @@ class _LibraryScreenState extends State < LibraryScreen > {
       ),
       body: _isSearching && filteredBooks.isEmpty
           ? Center(
-        child: Text(
-          AppStrings.t('Ничего не найдено', 'Nothing found'),
-          style: const TextStyle(color: AppColors.textSecondary, fontSize: 16),
-        ),
-      )
+              child: Text(
+                AppStrings.t('Ничего не найдено', 'Nothing found'),
+                style: const TextStyle(
+                    color: AppColors.textSecondary, fontSize: 16),
+              ),
+            )
           : ListView.separated(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-        itemCount: _isSearching ? filteredBooks.length : filteredBooks.length + 1,
-        separatorBuilder: (_, __) => const SizedBox(height: 16),
-        itemBuilder: (context, index) {
-          if (index < filteredBooks.length) {
-            final book = filteredBooks[index];
-            return BookCard(
-              book: book,
-              isFavorite: widget.isFavorite(book),
-              progress: widget.getProgress(book),
-              onFavoriteToggle: () => widget.onToggleFavorite(book),
-              onDelete: () => widget.onDeleteBook(book),
-              onProgressChanged: (value) => widget.onProgressChanged(book, value),
-              collections: widget.collections,
-              onToggleBookInCollection: widget.onToggleBookInCollection,
-            );
-          }
-          return AddButton(onFilePicked: widget.onAddBook);
-        },
-      ),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+              itemCount: _isSearching
+                  ? filteredBooks.length
+                  : filteredBooks.length + 1,
+              separatorBuilder: (_, __) => const SizedBox(height: 16),
+              itemBuilder: (context, index) {
+                if (index < filteredBooks.length) {
+                  final book = filteredBooks[index];
+                  return BookCard(
+                    book: book,
+                    isFavorite: widget.isFavorite(book),
+                    progress: widget.getProgress(book),
+                    onFavoriteToggle: () => widget.onToggleFavorite(book),
+                    onDelete: () => widget.onDeleteBook(book),
+                    onProgressChanged: (value) =>
+                        widget.onProgressChanged(book, value),
+                    collections: widget.collections,
+                    onToggleBookInCollection: widget.onToggleBookInCollection,
+                  );
+                }
+                return AddButton(onFilePicked: widget.onAddBook);
+              },
+            ),
     );
   }
 }

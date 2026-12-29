@@ -25,10 +25,10 @@ class BottomNavigationMenu extends StatefulWidget {
   });
 
   @override
-  State < BottomNavigationMenu > createState() => _BottomNavigationMenuState();
+  State<BottomNavigationMenu> createState() => _BottomNavigationMenuState();
 }
 
-class _BottomNavigationMenuState extends State < BottomNavigationMenu > {
+class _BottomNavigationMenuState extends State<BottomNavigationMenu> {
   double progress = 0;
 
   @override
@@ -73,7 +73,8 @@ class _BottomNavigationMenuState extends State < BottomNavigationMenu > {
         color: widget.theme.menuColor,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
         boxShadow: const [
-          BoxShadow(blurRadius: 20, color: Colors.black12, offset: Offset(0, -4)),
+          BoxShadow(
+              blurRadius: 20, color: Colors.black12, offset: Offset(0, -4)),
         ],
       ),
       child: Column(
@@ -82,13 +83,13 @@ class _BottomNavigationMenuState extends State < BottomNavigationMenu > {
           Text(
             widget.totalPages == null
                 ? AppStrings.t(
-              'Страница ${widget.currentPage + 1}',
-              'Page ${widget.currentPage + 1}',
-            )
+                    'Страница ${widget.currentPage + 1}',
+                    'Page ${widget.currentPage + 1}',
+                  )
                 : AppStrings.t(
-              'Страница ${widget.currentPage + 1} из ${widget.totalPages}',
-              'Page ${widget.currentPage + 1} of ${widget.totalPages}',
-            ),
+                    'Страница ${widget.currentPage + 1} из ${widget.totalPages}',
+                    'Page ${widget.currentPage + 1} of ${widget.totalPages}',
+                  ),
             style: TextStyle(
               fontFamily: 'NotoSerif',
               fontSize: 14,

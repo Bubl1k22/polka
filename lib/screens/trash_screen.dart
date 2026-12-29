@@ -1,7 +1,8 @@
+import '../widgets/book_image.dart';
 import 'package:flutter/material.dart';
 import '../constants/app_colors.dart';
 import '../constants/app_strings.dart';
-import '../services/fb2_parser.dart';
+import '../models/parsed_book.dart';
 
 class TrashScreen extends StatelessWidget {
   final List<ParsedBook> trashedBooks;
@@ -83,7 +84,8 @@ class TrashScreen extends StatelessWidget {
         actions: [
           if (trashedBooks.isNotEmpty)
             IconButton(
-              icon: const Icon(Icons.delete_sweep_outlined, color: Colors.redAccent, size: 26),
+              icon: const Icon(Icons.delete_sweep_outlined,
+                  color: Colors.redAccent, size: 26),
               onPressed: () => _confirmEmptyTrash(context),
             ),
           const SizedBox(width: 8),
@@ -91,120 +93,131 @@ class TrashScreen extends StatelessWidget {
       ),
       body: trashedBooks.isEmpty
           ? Center(
-        child: Text(
-          AppStrings.t('Корзина пуста', 'Trash is empty'),
-          style: const TextStyle(color: AppColors.textSecondary, fontSize: 16),
-        ),
-      )
+              child: Text(
+                AppStrings.t('Корзина пуста', 'Trash is empty'),
+                style: const TextStyle(
+                    color: AppColors.textSecondary, fontSize: 16),
+              ),
+            )
           : ListView.separated(
-        padding: const EdgeInsets.all(16),
-        itemCount: trashedBooks.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 16),
-        itemBuilder: (context, index) {
-          final book = trashedBooks[index];
-          return Container(
-            height: 130,
-            decoration: BoxDecoration(
-              color: AppColors.cardBackground,
-              borderRadius: BorderRadius.circular(24),
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(24),
-              child: Row(
-                children: [
-                  Container(
-                    width: 90,
-                    height: 130,
-                    color: Colors.black.withOpacity(0.3),
-                    child: book.cover != null
-                        ? Image.memory(book.cover!, fit: BoxFit.cover)
-                        : const Icon(Icons.book_rounded, color: Colors.white12, size: 36),
+              padding: const EdgeInsets.all(16),
+              itemCount: trashedBooks.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 16),
+              itemBuilder: (context, index) {
+                final book = trashedBooks[index];
+                return Container(
+                  height: 130,
+                  decoration: BoxDecoration(
+                    color: AppColors.cardBackground,
+                    borderRadius: BorderRadius.circular(24),
                   ),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                book.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.textPrimary,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                book.author,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: AppColors.textSecondary,
-                                ),
-                              ),
-                            ],
-                          ),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: SizedBox(
-                                  height: 36,
-                                  child: OutlinedButton(
-                                    onPressed: () => onRestoreBook(book),
-                                    style: OutlinedButton.styleFrom(
-                                      side: const BorderSide(color: AppColors.orange),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(18),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(24),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 90,
+                          height: 130,
+                          color: Colors.black.withOpacity(0.3),
+                          child: book.cover != null
+                              ? BookImage(data: book.cover!, fit: BoxFit.cover)
+                              : const Icon(Icons.book_rounded,
+                                  color: Colors.white12, size: 36),
+                        ),
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      book.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.bold,
+                                        color: AppColors.textPrimary,
                                       ),
-                                      padding: EdgeInsets.zero,
                                     ),
-                                    child: Text(
-                                      AppStrings.t('Вернуть', 'Restore'),
-                                      style: const TextStyle(color: AppColors.orange, fontSize: 12),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: SizedBox(
-                                  height: 36,
-                                  child: OutlinedButton(
-                                    onPressed: () => onDeletePermanently(book),
-                                    style: OutlinedButton.styleFrom(
-                                      side: const BorderSide(color: Colors.redAccent),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(18),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      book.author,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        color: AppColors.textSecondary,
                                       ),
-                                      padding: EdgeInsets.zero,
                                     ),
-                                    child: Text(
-                                      AppStrings.t('Удалить', 'Delete'),
-                                      style: const TextStyle(color: Colors.redAccent, fontSize: 12),
-                                    ),
-                                  ),
+                                  ],
                                 ),
-                              ),
-                            ],
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: SizedBox(
+                                        height: 36,
+                                        child: OutlinedButton(
+                                          onPressed: () => onRestoreBook(book),
+                                          style: OutlinedButton.styleFrom(
+                                            side: const BorderSide(
+                                                color: AppColors.orange),
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(18),
+                                            ),
+                                            padding: EdgeInsets.zero,
+                                          ),
+                                          child: Text(
+                                            AppStrings.t('Вернуть', 'Restore'),
+                                            style: const TextStyle(
+                                                color: AppColors.orange,
+                                                fontSize: 12),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: SizedBox(
+                                        height: 36,
+                                        child: OutlinedButton(
+                                          onPressed: () =>
+                                              onDeletePermanently(book),
+                                          style: OutlinedButton.styleFrom(
+                                            side: const BorderSide(
+                                                color: Colors.redAccent),
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(18),
+                                            ),
+                                            padding: EdgeInsets.zero,
+                                          ),
+                                          child: Text(
+                                            AppStrings.t('Удалить', 'Delete'),
+                                            style: const TextStyle(
+                                                color: Colors.redAccent,
+                                                fontSize: 12),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ),
+                );
+              },
             ),
-          );
-        },
-      ),
     );
   }
 }

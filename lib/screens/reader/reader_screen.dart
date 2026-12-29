@@ -4,19 +4,14 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../constants/app_strings.dart';
 import '../../models/reader_position.dart';
-import '../../services/fb2_parser.dart';
-import '../../services/hyphenator.dart';
+import '../../models/parsed_book.dart';
+import '../../services/reader/book_paginator.dart';
+import '../../services/reader/reader_typography.dart';
 import '../../services/library_storage.dart';
 import 'reader_themes.dart';
 import 'widgets/bottom_navigation_menu.dart';
 import 'widgets/settings_bottom_sheet.dart';
-
-class _ChapterItem {
-  final String title;
-  final int pageIndex;
-
-  const _ChapterItem({required this.title, required this.pageIndex});
-}
+import 'widgets/reader_page.dart';
 
 class ReaderScreen extends StatefulWidget {
   final ParsedBook book;
@@ -52,101 +47,13 @@ class _ReaderScreenState extends State<ReaderScreen> {
   Size? _viewportSize;
   EdgeInsets? _viewportPadding;
   TextScaler? _textScaler;
-  final Map<int, String> _hyphenCache = {};
-
-  TextStyle get _readerStyle => TextStyle(
-        fontFamily: _currentFontFamily,
-        fontSize: _baseFontSize * _fontSizeMultiplier,
-        height: _lineHeight,
-        letterSpacing: 0.15,
-        color: _currentTheme.textColor,
-      );
-
-  TextStyle get _titleStyle => TextStyle(
-        fontFamily: _currentFontFamily,
-        fontSize: (_baseFontSize * _fontSizeMultiplier) * 1.5,
-        height: 1.35,
-        fontWeight: FontWeight.w700,
-        color: _currentTheme.textColor,
-      );
-
-  TextStyle _styleForParagraph(ParagraphType type) {
-    switch (type) {
-      case ParagraphType.subtitle:
-        return _readerStyle.copyWith(
-          fontSize: (_baseFontSize * _fontSizeMultiplier) * 1.15,
-          fontWeight: FontWeight.w700,
-        );
-      case ParagraphType.epigraph:
-      case ParagraphType.cite:
-        return _readerStyle.copyWith(
-          fontStyle: FontStyle.italic,
-          color: _currentTheme.textColor.withOpacity(0.85),
-        );
-      case ParagraphType.textAuthor:
-        return _readerStyle.copyWith(
-          fontStyle: FontStyle.italic,
-          fontSize: (_baseFontSize * _fontSizeMultiplier) * 0.9,
-          color: _currentTheme.textColor.withOpacity(0.75),
-        );
-      case ParagraphType.poem:
-        return _readerStyle.copyWith(
-          fontStyle: FontStyle.italic,
-          height: (_lineHeight - 0.15).clamp(1.1, 2.2),
-        );
-      case ParagraphType.normal:
-        return _readerStyle;
-    }
-  }
-
-  TextAlign _alignForParagraph(ParagraphType type) {
-    switch (type) {
-      case ParagraphType.subtitle:
-        return TextAlign.center;
-      case ParagraphType.epigraph:
-      case ParagraphType.textAuthor:
-        return TextAlign.right;
-      case ParagraphType.poem:
-        return TextAlign.left;
-      case ParagraphType.cite:
-      case ParagraphType.normal:
-        return TextAlign.justify;
-    }
-  }
-
-  double _bottomSpacingForParagraph(ParagraphType type) {
-    switch (type) {
-      case ParagraphType.normal:
-        return 4.0;
-      case ParagraphType.poem:
-        return 6.0;
-      case ParagraphType.cite:
-      case ParagraphType.epigraph:
-        return 10.0;
-      case ParagraphType.subtitle:
-        return 20.0;
-      default:
-        return 10.0;
-    }
-  }
-
-  String _formatParagraphText(ParagraphElement element) {
-    if (element.type == ParagraphType.normal && !element.isContinuation) {
-      return '\u00A0\u00A0\u00A0\u00A0${element.text}';
-    }
-    return element.text;
-  }
-
-  String _getHyphenatedText(int index, ParagraphElement element) {
-    if (element.type != ParagraphType.normal &&
-        element.type != ParagraphType.cite) {
-      return element.text;
-    }
-    return _hyphenCache.putIfAbsent(
-      index,
-      () => RussianHyphenator.hyphenateText(element.text),
-    );
-  }
+  late final BookPaginator _paginator = BookPaginator(widget.book);
+  ReaderPagination? _pagination;
+  ReaderTypography get _typography => ReaderTypography(
+      fontFamily: _currentFontFamily,
+      fontSize: _baseFontSize * _fontSizeMultiplier,
+      lineHeight: _lineHeight,
+      textColor: _currentTheme.textColor);
 
   bool showMenu = false;
   int currentPage = 0;
@@ -155,7 +62,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
   bool _settingsLoaded = false;
 
   List<List<BookElement>> _pages = [];
-  List<_ChapterItem> _chapters = [];
+  List<ReaderChapter> _chapters = [];
   List<ReaderPosition> _pageStarts = [];
   final Set<ReaderPosition> _bookmarks = {};
   final Set<int> _legacyBookmarkPages = {};
@@ -267,7 +174,11 @@ class _ReaderScreenState extends State<ReaderScreen> {
     final sorted = _bookmarks.toList()..sort();
     await prefs.setStringList(
       'bookmarks_$_bookKey',
-      sorted.map((position) => position.encode()).toList(),
+      [
+        ...sorted.map((position) => position.encode()),
+        ...(_legacyBookmarkPages.toList()..sort())
+            .map((page) => page.toString())
+      ],
     );
   }
 
@@ -310,210 +221,24 @@ class _ReaderScreenState extends State<ReaderScreen> {
     if (!_settingsLoaded || !mounted) return;
     _isPaginating = true;
     final generation = ++_layoutGeneration;
-
     final mq = MediaQuery.of(context);
-    final maxWidth = mq.size.width - (_horizontalPadding * 2);
-    final safeHeight = mq.size.height - mq.padding.top - mq.padding.bottom;
-    final maxHeight = safeHeight - 84;
-
-    final List<List<BookElement>> builtPages = [];
-    final builtPageStarts = <ReaderPosition>[];
-    final List<_ChapterItem> builtChapters = [];
-    List<BookElement> currentPageElements = [];
-    ReaderPosition? pageStart;
-    double usedHeight = 0;
-
-    final bookTitlePainter = TextPainter(
-      textScaler: mq.textScaler,
-      text: TextSpan(
-        text: widget.book.title,
-        style: TextStyle(
-          fontFamily: _currentFontFamily,
-          fontSize: 34,
-          height: 1.2,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout(maxWidth: maxWidth);
-    usedHeight += bookTitlePainter.height + 32;
-
-    void addElement(BookElement element, ReaderPosition position) {
-      pageStart ??= position;
-      currentPageElements.add(element);
+    ReaderPagination result;
+    try {
+      result = await _paginator.paginate(
+          ReaderLayout(
+              viewport: mq.size,
+              safePadding: mq.padding,
+              horizontalPadding: _horizontalPadding,
+              textScaler: mq.textScaler,
+              typography: _typography),
+          isCancelled: () => !mounted || generation != _layoutGeneration);
+    } on PaginationCancelled {
+      return;
     }
-
-    void finishPage() {
-      if (currentPageElements.isNotEmpty) {
-        builtPages.add(currentPageElements);
-        builtPageStarts.add(pageStart!);
-        currentPageElements = [];
-        pageStart = null;
-        usedHeight = 0;
-      }
-    }
-
-    final elements = widget.book.elements;
-
-    for (int i = 0; i < elements.length; i++) {
-      final element = elements[i];
-
-      if (element is ParagraphElement) {
-        String remainingText = _getHyphenatedText(i, element);
-        bool isContinuation = false;
-        int textOffset = 0;
-        final style = _styleForParagraph(element.type);
-        final align = _alignForParagraph(element.type);
-        final spacing = _bottomSpacingForParagraph(element.type);
-        final horizontalInset = (element.type == ParagraphType.poem ||
-                element.type == ParagraphType.cite ||
-                element.type == ParagraphType.epigraph)
-            ? 24.0
-            : 0.0;
-        final effectiveWidth = maxWidth - horizontalInset;
-
-        while (remainingText.isNotEmpty) {
-          final displayText =
-              (element.type == ParagraphType.normal && !isContinuation)
-                  ? '\u00A0\u00A0\u00A0\u00A0$remainingText'
-                  : remainingText;
-
-          final painter = TextPainter(
-            textScaler: mq.textScaler,
-            text: TextSpan(text: displayText, style: style),
-            textDirection: TextDirection.ltr,
-            textAlign: align,
-          )..layout(maxWidth: effectiveWidth);
-
-          final neededHeight = painter.height + spacing;
-
-          if (usedHeight + neededHeight <= maxHeight) {
-            addElement(
-              ParagraphElement(
-                remainingText,
-                type: element.type,
-                isContinuation: isContinuation,
-              ),
-              ReaderPosition(i, textOffset),
-            );
-            usedHeight += neededHeight;
-            remainingText = '';
-          } else {
-            final availableHeight = maxHeight - usedHeight;
-            final lines = painter.computeLineMetrics();
-
-            double h = 0;
-            int fittingLines = 0;
-            for (final line in lines) {
-              if (h + line.height <= availableHeight) {
-                h += line.height;
-                fittingLines++;
-              } else {
-                break;
-              }
-            }
-
-            if (fittingLines > 0 && fittingLines < lines.length) {
-              final lastLine = lines[fittingLines - 1];
-              int splitIndex = painter
-                  .getPositionForOffset(
-                      Offset(effectiveWidth, lastLine.baseline))
-                  .offset;
-
-              final prefixLen =
-                  (element.type == ParagraphType.normal && !isContinuation)
-                      ? 4
-                      : 0;
-              splitIndex -= prefixLen;
-
-              if (splitIndex > 0 && splitIndex < remainingText.length) {
-                if (remainingText[splitIndex] != ' ') {
-                  final lastSpace = remainingText.lastIndexOf(' ', splitIndex);
-                  if (lastSpace > 0) splitIndex = lastSpace;
-                }
-              }
-
-              if (splitIndex > 0 && splitIndex < remainingText.length) {
-                final part1 =
-                    remainingText.substring(0, splitIndex).trimRight();
-                final part2 = remainingText.substring(splitIndex).trimLeft();
-
-                if (part1.isNotEmpty) {
-                  addElement(
-                    ParagraphElement(
-                      part1,
-                      type: element.type,
-                      isContinuation: isContinuation,
-                    ),
-                    ReaderPosition(i, textOffset),
-                  );
-                }
-                finishPage();
-                textOffset +=
-                    _plainText(remainingText).length - _plainText(part2).length;
-                remainingText = part2;
-                isContinuation = true;
-                continue;
-              }
-            }
-
-            if (currentPageElements.isNotEmpty) {
-              finishPage();
-            } else {
-              addElement(
-                ParagraphElement(
-                  remainingText,
-                  type: element.type,
-                  isContinuation: isContinuation,
-                ),
-                ReaderPosition(i, textOffset),
-              );
-              finishPage();
-              remainingText = '';
-            }
-          }
-        }
-      } else if (element is TitleElement) {
-        final painter = TextPainter(
-          textScaler: mq.textScaler,
-          text: TextSpan(text: element.text, style: _titleStyle),
-          textDirection: TextDirection.ltr,
-        )..layout(maxWidth: maxWidth);
-        final elementHeight = painter.height + 36;
-
-        if (usedHeight + elementHeight > maxHeight &&
-            currentPageElements.isNotEmpty) {
-          finishPage();
-        }
-        if (element.text.trim().isNotEmpty) {
-          builtChapters.add(_ChapterItem(
-            title: element.text.trim(),
-            pageIndex: builtPages.length,
-          ));
-        }
-        addElement(element, ReaderPosition(i));
-        usedHeight += elementHeight;
-      } else if (element is ImageElement) {
-        const elementHeight = 252.0;
-        if (usedHeight + elementHeight > maxHeight &&
-            currentPageElements.isNotEmpty) {
-          finishPage();
-        }
-        addElement(element, ReaderPosition(i));
-        usedHeight += elementHeight;
-      }
-
-      if (i % 25 == 0) {
-        await Future.delayed(Duration.zero);
-        if (!mounted || generation != _layoutGeneration) return;
-      }
-    }
-
-    finishPage();
-
     if (!mounted || generation != _layoutGeneration) return;
-
-    _pageStarts = builtPageStarts;
+    _pagination = result;
+    final builtPages = result.pages.map((page) => page.elements).toList();
+    _pageStarts = result.pages.map((page) => page.start).toList();
     if (_position != null) {
       currentPage = _pageForPosition(_position!);
     } else if (currentPage == 0 &&
@@ -527,16 +252,20 @@ class _ReaderScreenState extends State<ReaderScreen> {
       _position ??= _pageStarts[currentPage];
     }
     if (_legacyBookmarkPages.isNotEmpty && builtPages.isNotEmpty) {
-      for (final page in _legacyBookmarkPages) {
-        if (page < _pageStarts.length) _bookmarks.add(_pageStarts[page]);
+      var migrated = false;
+      for (final page in _legacyBookmarkPages.toList()) {
+        if (page < _pageStarts.length) {
+          _bookmarks.add(_pageStarts[page]);
+          _legacyBookmarkPages.remove(page);
+          migrated = true;
+        }
       }
-      _legacyBookmarkPages.clear();
-      _saveBookmarks();
+      if (migrated) _saveBookmarks();
     }
 
     setState(() {
       _pages = builtPages;
-      _chapters = builtChapters;
+      _chapters = result.chapters;
     });
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -578,50 +307,6 @@ class _ReaderScreenState extends State<ReaderScreen> {
     }
   }
 
-  Widget _buildElement(BookElement element) {
-    if (element is ParagraphElement) {
-      final spacing = _bottomSpacingForParagraph(element.type);
-      final leftPad = (element.type == ParagraphType.poem ||
-              element.type == ParagraphType.cite ||
-              element.type == ParagraphType.epigraph)
-          ? 24.0
-          : 0.0;
-
-      return Padding(
-        padding: EdgeInsets.only(bottom: spacing, left: leftPad),
-        child: SizedBox(
-          width: double.infinity,
-          child: Text(
-            _formatParagraphText(element),
-            textAlign: _alignForParagraph(element.type),
-            style: _styleForParagraph(element.type),
-          ),
-        ),
-      );
-    }
-    if (element is TitleElement) {
-      return Padding(
-        padding: const EdgeInsets.only(top: 12, bottom: 24),
-        child: Text(element.text, style: _titleStyle),
-      );
-    }
-    if (element is ImageElement) {
-      final imageBytes = widget.book.images[element.imageId];
-      if (imageBytes == null) return const SizedBox.shrink();
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(14),
-          child: SizedBox(
-            height: 220,
-            child: Image.memory(imageBytes, fit: BoxFit.contain),
-          ),
-        ),
-      );
-    }
-    return const SizedBox.shrink();
-  }
-
   String _plainText(String text) => text.replaceAll('\u00AD', '');
 
   String _sourceText(int index) {
@@ -635,20 +320,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
       position.elementIndex < widget.book.elements.length &&
       position.textOffset <= _sourceText(position.elementIndex).length;
 
-  int _pageForPosition(ReaderPosition position) {
-    if (_pageStarts.isEmpty) return 0;
-    var low = 0;
-    var high = _pageStarts.length;
-    while (low < high) {
-      final mid = (low + high) ~/ 2;
-      if (_pageStarts[mid].compareTo(position) <= 0) {
-        low = mid + 1;
-      } else {
-        high = mid;
-      }
-    }
-    return (low - 1).clamp(0, _pageStarts.length - 1);
-  }
+  int _pageForPosition(ReaderPosition position) =>
+      _pagination?.pageForPosition(position) ?? 0;
 
   String _positionPreview(ReaderPosition position) =>
       _sourceText(position.elementIndex).substring(position.textOffset).trim();
@@ -685,7 +358,12 @@ class _ReaderScreenState extends State<ReaderScreen> {
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
-            final sortedBookmarks = _bookmarks.toList()..sort();
+            final sortedBookmarks = <({ReaderPosition? position, int page})>[
+              for (final position in _bookmarks)
+                (position: position, page: _pageForPosition(position)),
+              for (final page in _legacyBookmarkPages)
+                (position: null, page: page),
+            ]..sort((a, b) => a.page.compareTo(b.page));
 
             return Material(
               color: _currentTheme.menuColor,
@@ -876,9 +554,14 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                         : Colors.black12,
                                   ),
                                   itemBuilder: (_, index) {
-                                    final position = sortedBookmarks[index];
-                                    final pageIdx = _pageForPosition(position);
-                                    final preview = _positionPreview(position);
+                                    final entry = sortedBookmarks[index];
+                                    final position = entry.position;
+                                    final pageIdx = entry.page;
+                                    final preview = position == null
+                                        ? AppStrings.t(
+                                            'Старая закладка — исходное место недоступно',
+                                            'Legacy bookmark — original location unavailable')
+                                        : _positionPreview(position);
 
                                     return ListTile(
                                       contentPadding:
@@ -914,15 +597,20 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                           size: 20,
                                         ),
                                         onPressed: () {
-                                          setState(() =>
-                                              _bookmarks.remove(position));
+                                          setState(() => position == null
+                                              ? _legacyBookmarkPages
+                                                  .remove(pageIdx)
+                                              : _bookmarks.remove(position));
                                           setSheetState(() {});
                                           _saveBookmarks();
                                         },
                                       ),
                                       onTap: () {
                                         Navigator.pop(ctx);
-                                        _jumpToPosition(position);
+                                        if (_pageStarts.isEmpty) return;
+                                        _jumpToPosition(position ??
+                                            _pageStarts[pageIdx.clamp(
+                                                0, _pageStarts.length - 1)]);
                                       },
                                     );
                                   },
@@ -1029,44 +717,12 @@ class _ReaderScreenState extends State<ReaderScreen> {
                         itemBuilder: (context, index) {
                           final page = _pages[index];
 
-                          return Padding(
-                            padding: EdgeInsets.fromLTRB(
-                              _horizontalPadding,
-                              24,
-                              _horizontalPadding,
-                              50,
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                if (index == 0)
-                                  Padding(
-                                    padding: const EdgeInsets.only(bottom: 32),
-                                    child: Text(
-                                      widget.book.title,
-                                      style: TextStyle(
-                                        fontFamily: _currentFontFamily,
-                                        fontSize: 34,
-                                        height: 1.2,
-                                        fontWeight: FontWeight.w700,
-                                        color: _currentTheme.textColor,
-                                      ),
-                                    ),
-                                  ),
-                                Expanded(
-                                  child: SingleChildScrollView(
-                                    physics: const ClampingScrollPhysics(),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children:
-                                          page.map(_buildElement).toList(),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
+                          return ReaderPage(
+                              book: widget.book,
+                              index: index,
+                              elements: page,
+                              typography: _typography,
+                              horizontalPadding: _horizontalPadding);
                         },
                       ),
               ),
