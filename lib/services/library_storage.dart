@@ -9,6 +9,7 @@ class LibraryStorage {
   static const _trashKey = 'trash_book_paths';
   static const _progressPrefix = 'book_progress_';
   static const _readerPagePrefix = 'progress_';
+  static const _readerPositionPrefix = 'reader_position_';
   static const _readerBookmarksPrefix = 'bookmarks_';
   static const _lastBookKey = 'last_opened_book_path';
   static const _openLastBookKey = 'settings_open_last_book';
@@ -56,6 +57,7 @@ class LibraryStorage {
 
     await prefs.remove('$_progressPrefix$filePath');
     await prefs.remove('$_readerPagePrefix$filePath');
+    await prefs.remove('$_readerPositionPrefix$filePath');
     await prefs.remove('$_readerBookmarksPrefix$filePath');
 
     if (prefs.getString(_lastBookKey) == filePath) {
@@ -99,9 +101,9 @@ class LibraryStorage {
     await prefs.setStringList(_trashKey, paths.toList());
   }
 
-  static Future < Map < String, double > > getAllProgress(
-      List<String> paths,
-      ) async {
+  static Future<Map<String, double>> getAllProgress(
+    List<String> paths,
+  ) async {
     final prefs = await SharedPreferences.getInstance();
     final map = < String, double >{};
     for (final path in paths) {

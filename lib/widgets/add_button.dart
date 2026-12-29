@@ -1,4 +1,5 @@
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../constants/app_colors.dart';
 import '../constants/app_strings.dart';
@@ -16,10 +17,20 @@ class AddButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: () async {
-        const typeGroup = XTypeGroup(
-          label: 'books',
-          extensions: ['fb2', 'zip'],
-        );
+        // Android providers may classify FB2 as generic binary data or XML.
+        // The parser validates the selected contents before importing a book.
+        final typeGroup =
+            !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+                ? const XTypeGroup(label: 'books', mimeTypes: [
+                    'application/x-fictionbook+xml',
+                    'application/fb2+xml',
+                    'application/octet-stream',
+                    'application/xml',
+                    'text/xml',
+                    'application/zip',
+                    'application/x-zip-compressed',
+                  ])
+                : const XTypeGroup(label: 'books', extensions: ['fb2', 'zip']);
 
         final file = await openFile(acceptedTypeGroups: [typeGroup]);
 

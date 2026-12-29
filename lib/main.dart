@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'constants/app_colors.dart';
 import 'constants/app_strings.dart';
@@ -17,6 +18,13 @@ Future<void> main() async {
     statusBarColor: Colors.transparent,
     statusBarIconBrightness: Brightness.light,
   ));
+
+  final prefs = await SharedPreferences.getInstance();
+  await SystemChrome.setEnabledSystemUIMode(
+    prefs.getBool('settings_full_screen') ?? false
+        ? SystemUiMode.immersiveSticky
+        : SystemUiMode.edgeToEdge,
+  );
 
   runApp(const PolkaApp());
 }
@@ -58,7 +66,7 @@ class _PolkaAppState extends State<PolkaApp> {
             ),
           ),
           backgroundColor:
-          isError ? const Color(0xFF4A1C1C) : AppColors.cardBackground,
+              isError ? const Color(0xFF4A1C1C) : AppColors.cardBackground,
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
@@ -221,7 +229,7 @@ class _PolkaAppState extends State<PolkaApp> {
 
   Future<void> _emptyTrash() async {
     final trashed =
-    _books.where((b) => _trashPaths.contains(b.filePath)).toList();
+        _books.where((b) => _trashPaths.contains(b.filePath)).toList();
     for (final book in trashed) {
       await LibraryStorage.deleteBookPermanently(book.filePath);
     }
@@ -290,11 +298,11 @@ class _PolkaAppState extends State<PolkaApp> {
   @override
   Widget build(BuildContext context) {
     final activeBooks =
-    _books.where((b) => !_trashPaths.contains(b.filePath)).toList();
+        _books.where((b) => !_trashPaths.contains(b.filePath)).toList();
     final favoriteBooks =
-    activeBooks.where((b) => _favoritePaths.contains(b.filePath)).toList();
+        activeBooks.where((b) => _favoritePaths.contains(b.filePath)).toList();
     final trashedBooks =
-    _books.where((b) => _trashPaths.contains(b.filePath)).toList();
+        _books.where((b) => _trashPaths.contains(b.filePath)).toList();
 
     return ValueListenableBuilder<String>(
       valueListenable: AppStrings.lang,
