@@ -76,7 +76,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Widget _buildLanguageOption(BuildContext ctx, String label, String code, bool isSelected) {
+  Widget _buildLanguageOption(
+      BuildContext ctx, String label, String code, bool isSelected) {
     return InkWell(
       borderRadius: BorderRadius.circular(14),
       onTap: () async {
@@ -89,7 +90,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         decoration: BoxDecoration(
           color: AppColors.background,
           borderRadius: BorderRadius.circular(14),
-          border: isSelected ? Border.all(color: AppColors.orange, width: 1.5) : null,
+          border: isSelected
+              ? Border.all(color: AppColors.orange, width: 1.5)
+              : null,
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -103,7 +106,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
             if (isSelected)
-              const Icon(Icons.check_rounded, color: AppColors.orange, size: 20),
+              const Icon(Icons.check_rounded,
+                  color: AppColors.orange, size: 20),
           ],
         ),
       ),
@@ -132,7 +136,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 'Нашли баг или сломанный FB2? Напишите нам:',
                 'Found a bug or a broken FB2? Contact us:',
               ),
-              style: const TextStyle(color: AppColors.textSecondary, fontSize: 14),
+              style:
+                  const TextStyle(color: AppColors.textSecondary, fontSize: 14),
             ),
             const SizedBox(height: 16),
             _buildContactRow('Telegram', telegram),
@@ -179,8 +184,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(label, style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
-                Text(value, style: const TextStyle(color: AppColors.textPrimary, fontSize: 14)),
+                Text(label,
+                    style: const TextStyle(
+                        color: AppColors.textSecondary, fontSize: 12)),
+                Text(value,
+                    style: const TextStyle(
+                        color: AppColors.textPrimary, fontSize: 14)),
               ],
             ),
             const Icon(Icons.copy_rounded, color: AppColors.orange, size: 18),
@@ -266,7 +275,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Text(
               trailingText,
               style: TextStyle(
-                color: onTap != null ? AppColors.orange : AppColors.textSecondary,
+                color:
+                    onTap != null ? AppColors.orange : AppColors.textSecondary,
                 fontSize: 14,
                 fontWeight: FontWeight.w500,
               ),
@@ -307,7 +317,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onChanged: _toggleFullScreen,
           ),
           _buildSwitchItem(
-            title: AppStrings.t('Читать книгу при старте', 'Open last book on start'),
+            title: AppStrings.t(
+                'Читать книгу при старте', 'Open last book on start'),
             value: _openLastBook,
             onChanged: (v) {
               setState(() => _openLastBook = v);

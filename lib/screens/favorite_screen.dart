@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../constants/app_colors.dart';
 import '../constants/app_strings.dart';
-import '../services/fb2_parser.dart';
+import '../models/parsed_book.dart';
 import '../widgets/book_card.dart';
 
 class FavoriteScreen extends StatelessWidget {
@@ -47,27 +47,28 @@ class FavoriteScreen extends StatelessWidget {
       ),
       body: favoriteBooks.isEmpty
           ? Center(
-        child: Text(
-          AppStrings.t('Нет избранных книг', 'No favorite books'),
-          style: const TextStyle(color: AppColors.textSecondary, fontSize: 16),
-        ),
-      )
+              child: Text(
+                AppStrings.t('Нет избранных книг', 'No favorite books'),
+                style: const TextStyle(
+                    color: AppColors.textSecondary, fontSize: 16),
+              ),
+            )
           : ListView.separated(
-        padding: const EdgeInsets.all(16),
-        itemCount: favoriteBooks.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 16),
-        itemBuilder: (context, index) {
-          final book = favoriteBooks[index];
-          return BookCard(
-            book: book,
-            isFavorite: true,
-            progress: getProgress(book),
-            onFavoriteToggle: () => onToggleFavorite(book),
-            onDelete: () => onDeleteBook(book),
-            onProgressChanged: (value) => onProgressChanged(book, value),
-          );
-        },
-      ),
+              padding: const EdgeInsets.all(16),
+              itemCount: favoriteBooks.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 16),
+              itemBuilder: (context, index) {
+                final book = favoriteBooks[index];
+                return BookCard(
+                  book: book,
+                  isFavorite: true,
+                  progress: getProgress(book),
+                  onFavoriteToggle: () => onToggleFavorite(book),
+                  onDelete: () => onDeleteBook(book),
+                  onProgressChanged: (value) => onProgressChanged(book, value),
+                );
+              },
+            ),
     );
   }
 }

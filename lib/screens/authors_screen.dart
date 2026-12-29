@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../constants/app_colors.dart';
 import '../constants/app_strings.dart';
-import '../services/fb2_parser.dart';
+import '../models/parsed_book.dart';
 import '../widgets/book_card.dart';
 
 class AuthorsScreen extends StatefulWidget {
@@ -120,23 +120,27 @@ class _AuthorsScreenState extends State<AuthorsScreen> {
         ),
         title: _isSearching
             ? TextField(
-          controller: _searchController,
-          autofocus: true,
-          style: const TextStyle(color: AppColors.textPrimary, fontSize: 16),
-          cursorColor: AppColors.orange,
-          decoration: InputDecoration(
-            hintText: AppStrings.t('Поиск авторов...', 'Search authors...'),
-            hintStyle: const TextStyle(color: AppColors.textSecondary, fontSize: 16),
-            border: InputBorder.none,
-          ),
-          onChanged: (value) {
-            setState(() => _query = value.trim().toLowerCase());
-          },
-        )
+                controller: _searchController,
+                autofocus: true,
+                style:
+                    const TextStyle(color: AppColors.textPrimary, fontSize: 16),
+                cursorColor: AppColors.orange,
+                decoration: InputDecoration(
+                  hintText:
+                      AppStrings.t('Поиск авторов...', 'Search authors...'),
+                  hintStyle: const TextStyle(
+                      color: AppColors.textSecondary, fontSize: 16),
+                  border: InputBorder.none,
+                ),
+                onChanged: (value) {
+                  setState(() => _query = value.trim().toLowerCase());
+                },
+              )
             : Text(
-          AppStrings.t('Авторы', 'Authors'),
-          style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 22),
-        ),
+                AppStrings.t('Авторы', 'Authors'),
+                style:
+                    const TextStyle(fontWeight: FontWeight.w500, fontSize: 22),
+              ),
         actions: [
           IconButton(
             icon: Icon(
@@ -151,100 +155,101 @@ class _AuthorsScreenState extends State<AuthorsScreen> {
       ),
       body: authors.isEmpty
           ? Center(
-        child: Text(
-          _isSearching
-              ? AppStrings.t('Ничего не найдено', 'Nothing found')
-              : AppStrings.t('Пока нет авторов', 'No authors yet'),
-          style: const TextStyle(color: AppColors.textSecondary, fontSize: 16),
-        ),
-      )
-          : ListView.separated(
-        padding: const EdgeInsets.all(16),
-        itemCount: authors.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 16),
-        itemBuilder: (context, index) {
-          final author = authors[index];
-          final authorBooks = grouped[author]!;
-
-          return GestureDetector(
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => _AuthorBooksScreen(
-                    author: author,
-                    books: authorBooks,
-                    onDeleteBook: widget.onDeleteBook,
-                    onToggleFavorite: widget.onToggleFavorite,
-                    isFavorite: widget.isFavorite,
-                    getProgress: widget.getProgress,
-                    onProgressChanged: widget.onProgressChanged,
-                  ),
-                ),
-              );
-            },
-            child: Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AppColors.cardBackground,
-                borderRadius: BorderRadius.circular(24),
+              child: Text(
+                _isSearching
+                    ? AppStrings.t('Ничего не найдено', 'Nothing found')
+                    : AppStrings.t('Пока нет авторов', 'No authors yet'),
+                style: const TextStyle(
+                    color: AppColors.textSecondary, fontSize: 16),
               ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 68,
-                    height: 68,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: AppColors.orange.withOpacity(0.15),
-                      border: Border.all(
-                        color: AppColors.orange.withOpacity(0.4),
-                        width: 1.5,
-                      ),
-                    ),
-                    child: Center(
-                      child: Text(
-                        _getInitials(author),
-                        style: const TextStyle(
-                          color: AppColors.orange,
-                          fontSize: 22,
-                          fontWeight: FontWeight.bold,
+            )
+          : ListView.separated(
+              padding: const EdgeInsets.all(16),
+              itemCount: authors.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 16),
+              itemBuilder: (context, index) {
+                final author = authors[index];
+                final authorBooks = grouped[author]!;
+
+                return GestureDetector(
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => _AuthorBooksScreen(
+                          author: author,
+                          books: authorBooks,
+                          onDeleteBook: widget.onDeleteBook,
+                          onToggleFavorite: widget.onToggleFavorite,
+                          isFavorite: widget.isFavorite,
+                          getProgress: widget.getProgress,
+                          onProgressChanged: widget.onProgressChanged,
                         ),
                       ),
+                    );
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: AppColors.cardBackground,
+                      borderRadius: BorderRadius.circular(24),
                     ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    child: Row(
                       children: [
-                        Text(
-                          _formatAuthorName(author),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w500,
-                            color: AppColors.textPrimary,
+                        Container(
+                          width: 68,
+                          height: 68,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: AppColors.orange.withOpacity(0.15),
+                            border: Border.all(
+                              color: AppColors.orange.withOpacity(0.4),
+                              width: 1.5,
+                            ),
+                          ),
+                          child: Center(
+                            child: Text(
+                              _getInitials(author),
+                              style: const TextStyle(
+                                color: AppColors.orange,
+                                fontSize: 22,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
                           ),
                         ),
-                        const SizedBox(height: 6),
-                        Text(
-                          _pluralizeWorks(authorBooks.length),
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: AppColors.textSecondary,
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                _formatAuthorName(author),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w500,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                _pluralizeWorks(authorBooks.length),
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
                     ),
                   ),
-                ],
-              ),
+                );
+              },
             ),
-          );
-        },
-      ),
     );
   }
 }

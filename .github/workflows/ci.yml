@@ -1,0 +1,144 @@
+name: CI and release
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  # Keep one run per PR, but give every main push its own group so a burst
+  # of pushes cannot replace a pending release in GitHub's concurrency queue.
+  group: polka-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  checks:
+    name: Format, analysis and tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: dart format --output=none --set-exit-if-changed lib test
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test --coverage
+      - run: python3 tool/check_coverage.py
+      - run: python3 -m unittest discover -s tool/tests -v
+
+  android:
+    name: Build Android
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - name: Build installable PR preview
+        if: github.event_name == 'pull_request'
+        run: flutter build apk --debug --build-number "$BUILD_NUMBER"
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+      - name: Upload PR APK
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: polka-pr-apk
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+      - name: Restore release signing key
+        if: github.event_name == 'push'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          python3 - <<'PY'
+          import base64, os
+          from pathlib import Path
+          value = os.environ.get('KEYSTORE_BASE64')
+          if not value:
+              raise SystemExit('Missing ANDROID_KEYSTORE_BASE64 repository secret')
+          path = Path(os.environ['RUNNER_TEMP']) / 'polka-release.jks'
+          path.write_bytes(base64.b64decode(value, validate=True))
+          path.chmod(0o600)
+          PY
+      - name: Build signed APK and app bundle
+        if: github.event_name == 'push'
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/polka-release.jks
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          flutter build apk --release --build-name "1.0.0-dev.$BUILD_NUMBER" --build-number "$BUILD_NUMBER"
+          flutter build appbundle --release --build-name "1.0.0-dev.$BUILD_NUMBER" --build-number "$BUILD_NUMBER"
+      - name: Prepare release files
+        if: github.event_name == 'push'
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+          COMMIT_SHA: ${{ github.sha }}
+          WORKFLOW_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 tool/package_release.py --version "1.0.0-dev.$BUILD_NUMBER" --build "$BUILD_NUMBER" --commit "$COMMIT_SHA" --branch main --url "$WORKFLOW_URL"
+      - name: Upload release files
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-assets
+          path: build/release-assets/*
+          if-no-files-found: error
+          retention-days: 14
+      - name: Remove signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/polka-release.jks"
+
+  release:
+    name: Publish development release
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [checks, android]
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: release-assets
+          path: release
+      - name: Publish signed build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COMMIT_SHA: ${{ github.sha }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          cd release
+          sha256sum --check SHA256SUMS
+          tag="build-$BUILD_NUMBER-${COMMIT_SHA:0:8}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" ./* --clobber
+          else
+            gh release create "$tag" ./* --target "$COMMIT_SHA" --title "Polka 1.0.0-dev.$BUILD_NUMBER" --prerelease --notes-file CHANGELOG.md
+          fi

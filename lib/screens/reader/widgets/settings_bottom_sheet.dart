@@ -9,7 +9,7 @@ class _FontOption {
   const _FontOption(this.label, this.family);
 }
 
-const List < _FontOption > _availableFonts = [
+const List<_FontOption> _availableFonts = [
   _FontOption('Noto Serif', 'NotoSerif'),
   _FontOption('Roboto', 'Roboto'),
   _FontOption('Serif', 'serif'),
@@ -25,12 +25,12 @@ class SettingsBottomSheet extends StatefulWidget {
   final double brightnessValue;
   final bool useSystemBrightness;
 
-  final ValueChanged < ReaderTheme > onThemeChanged;
-  final ValueChanged < String > onFontFamilyChanged;
-  final ValueChanged < double > onLineHeightChanged;
-  final ValueChanged < double > onHorizontalPaddingChanged;
-  final ValueChanged < double > onBrightnessChanged;
-  final ValueChanged < bool > onUseSystemBrightnessChanged;
+  final ValueChanged<ReaderTheme> onThemeChanged;
+  final ValueChanged<String> onFontFamilyChanged;
+  final ValueChanged<double> onLineHeightChanged;
+  final ValueChanged<double> onHorizontalPaddingChanged;
+  final ValueChanged<double> onBrightnessChanged;
+  final ValueChanged<bool> onUseSystemBrightnessChanged;
   final VoidCallback onFontSizeIncrement;
   final VoidCallback onFontSizeDecrement;
 
@@ -54,10 +54,10 @@ class SettingsBottomSheet extends StatefulWidget {
   });
 
   @override
-  State < SettingsBottomSheet > createState() => _SettingsBottomSheetState();
+  State<SettingsBottomSheet> createState() => _SettingsBottomSheetState();
 }
 
-class _SettingsBottomSheetState extends State < SettingsBottomSheet > {
+class _SettingsBottomSheetState extends State<SettingsBottomSheet> {
   late ReaderTheme _theme;
   late String _fontFamily;
   late double _fontSizeMultiplier;
@@ -110,8 +110,10 @@ class _SettingsBottomSheetState extends State < SettingsBottomSheet > {
   @override
   Widget build(BuildContext context) {
     final bool isMenuDark = _theme.textColor.computeLuminance() > 0.5;
-    final Color primaryTextColor = isMenuDark ? Colors.white : const Color(0xFF1E1B18);
-    final Color secondaryTextColor = isMenuDark ? Colors.white60 : Colors.black54;
+    final Color primaryTextColor =
+        isMenuDark ? Colors.white : const Color(0xFF1E1B18);
+    final Color secondaryTextColor =
+        isMenuDark ? Colors.white60 : Colors.black54;
     final currentFontOption = _availableFonts[_currentFontIndex];
 
     return Container(
@@ -162,7 +164,8 @@ class _SettingsBottomSheetState extends State < SettingsBottomSheet > {
                   children: [
                     Text(
                       AppStrings.t('Яркость', 'Brightness'),
-                      style: TextStyle(fontWeight: FontWeight.w600, color: primaryTextColor),
+                      style: TextStyle(
+                          fontWeight: FontWeight.w600, color: primaryTextColor),
                     ),
                     Row(
                       children: [
@@ -170,13 +173,14 @@ class _SettingsBottomSheetState extends State < SettingsBottomSheet > {
                           child: Slider(
                             value: _brightnessValue,
                             activeColor: const Color(0xFFFF7E35),
-                            inactiveColor: isMenuDark ? Colors.white24 : Colors.black12,
+                            inactiveColor:
+                                isMenuDark ? Colors.white24 : Colors.black12,
                             onChanged: _useSystemBrightness
                                 ? null
                                 : (value) {
-                              setState(() => _brightnessValue = value);
-                              widget.onBrightnessChanged(value);
-                            },
+                                    setState(() => _brightnessValue = value);
+                                    widget.onBrightnessChanged(value);
+                                  },
                           ),
                         ),
                       ],
@@ -190,16 +194,22 @@ class _SettingsBottomSheetState extends State < SettingsBottomSheet > {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
+                          Expanded(
+                              child: Text(
                             AppStrings.t(
                               'Использовать системную яркость',
                               'Use system brightness',
                             ),
-                            style: TextStyle(color: secondaryTextColor, fontSize: 13),
-                          ),
+                            style: TextStyle(
+                                color: secondaryTextColor, fontSize: 13),
+                          )),
                           Icon(
-                            _useSystemBrightness ? Icons.check_circle : Icons.radio_button_unchecked,
-                            color: _useSystemBrightness ? const Color(0xFFFF7E35) : secondaryTextColor,
+                            _useSystemBrightness
+                                ? Icons.check_circle
+                                : Icons.radio_button_unchecked,
+                            color: _useSystemBrightness
+                                ? const Color(0xFFFF7E35)
+                                : secondaryTextColor,
                             size: 20,
                           ),
                         ],
@@ -217,7 +227,8 @@ class _SettingsBottomSheetState extends State < SettingsBottomSheet > {
                   final isSelected = _theme.name == theme.name;
                   Color buttonBgColor = const Color(0xFFE7DFCF);
                   if (theme.name == 'Черный') buttonBgColor = Colors.black;
-                  if (theme.name == 'Серый') buttonBgColor = const Color(0xFF5A5A5A);
+                  if (theme.name == 'Серый')
+                    buttonBgColor = const Color(0xFF5A5A5A);
                   if (theme.name == 'Белый') buttonBgColor = Colors.white;
 
                   return Expanded(
@@ -233,15 +244,25 @@ class _SettingsBottomSheetState extends State < SettingsBottomSheet > {
                           color: buttonBgColor,
                           borderRadius: BorderRadius.circular(20),
                           border: isSelected
-                              ? Border.all(color: const Color(0xFFFF7E35), width: 2)
-                              : Border.all(color: isMenuDark ? Colors.white10 : Colors.black12, width: 1),
+                              ? Border.all(
+                                  color: const Color(0xFFFF7E35), width: 2)
+                              : Border.all(
+                                  color: isMenuDark
+                                      ? Colors.white10
+                                      : Colors.black12,
+                                  width: 1),
                         ),
                         child: Center(
                           child: Text(
                             _translateThemeName(theme.name),
                             style: TextStyle(
-                              color: theme.name == 'Черный' || theme.name == 'Серый' ? Colors.white : Colors.black,
-                              fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                              color: theme.name == 'Черный' ||
+                                      theme.name == 'Серый'
+                                  ? Colors.white
+                                  : Colors.black,
+                              fontWeight: isSelected
+                                  ? FontWeight.bold
+                                  : FontWeight.normal,
                               fontSize: 13,
                             ),
                           ),
@@ -262,7 +283,7 @@ class _SettingsBottomSheetState extends State < SettingsBottomSheet > {
                       onTap: _cycleFont,
                       child: Container(
                         padding: const EdgeInsets.all(12),
-                        height: 85,
+                        constraints: const BoxConstraints(minHeight: 100),
                         decoration: BoxDecoration(
                           color: _theme.backgroundColor.withOpacity(0.3),
                           borderRadius: BorderRadius.circular(20),
@@ -274,7 +295,8 @@ class _SettingsBottomSheetState extends State < SettingsBottomSheet > {
                             Center(
                               child: Text(
                                 AppStrings.t('Шрифт', 'Font'),
-                                style: TextStyle(fontSize: 13, color: secondaryTextColor),
+                                style: TextStyle(
+                                    fontSize: 13, color: secondaryTextColor),
                               ),
                             ),
                             Center(
@@ -292,17 +314,21 @@ class _SettingsBottomSheetState extends State < SettingsBottomSheet > {
                             ),
                             Row(
                               mainAxisAlignment: MainAxisAlignment.center,
-                              children: List.generate(_availableFonts.length, (index) {
+                              children: List.generate(_availableFonts.length,
+                                  (index) {
                                 final isCurrent = index == _currentFontIndex;
                                 return Container(
-                                  margin: const EdgeInsets.symmetric(horizontal: 2.5),
+                                  margin: const EdgeInsets.symmetric(
+                                      horizontal: 2.5),
                                   width: isCurrent ? 8 : 6,
                                   height: 6,
                                   decoration: BoxDecoration(
                                     borderRadius: BorderRadius.circular(3),
                                     color: isCurrent
                                         ? const Color(0xFFFF7E35)
-                                        : (isMenuDark ? Colors.white24 : Colors.black12),
+                                        : (isMenuDark
+                                            ? Colors.white24
+                                            : Colors.black12),
                                   ),
                                 );
                               }),
@@ -317,7 +343,7 @@ class _SettingsBottomSheetState extends State < SettingsBottomSheet > {
                     flex: 5,
                     child: Container(
                       padding: const EdgeInsets.all(12),
-                      height: 85,
+                      constraints: const BoxConstraints(minHeight: 100),
                       decoration: BoxDecoration(
                         color: _theme.backgroundColor.withOpacity(0.3),
                         borderRadius: BorderRadius.circular(20),
@@ -327,14 +353,16 @@ class _SettingsBottomSheetState extends State < SettingsBottomSheet > {
                         children: [
                           Text(
                             AppStrings.t('Размер шрифта', 'Font size'),
-                            style: TextStyle(fontSize: 13, color: secondaryTextColor),
+                            style: TextStyle(
+                                fontSize: 13, color: secondaryTextColor),
                           ),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               IconButton(
                                 visualDensity: VisualDensity.compact,
-                                icon: Icon(Icons.remove_circle_outline, size: 28, color: primaryTextColor),
+                                icon: Icon(Icons.remove_circle_outline,
+                                    size: 28, color: primaryTextColor),
                                 onPressed: () {
                                   if (_fontSizeMultiplier > 0.5) {
                                     setState(() => _fontSizeMultiplier -= 0.1);
@@ -344,11 +372,15 @@ class _SettingsBottomSheetState extends State < SettingsBottomSheet > {
                               ),
                               Text(
                                 '${(_fontSizeMultiplier * 100).round()}%',
-                                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: primaryTextColor),
+                                style: TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold,
+                                    color: primaryTextColor),
                               ),
                               IconButton(
                                 visualDensity: VisualDensity.compact,
-                                icon: Icon(Icons.add_circle_outline, size: 28, color: primaryTextColor),
+                                icon: Icon(Icons.add_circle_outline,
+                                    size: 28, color: primaryTextColor),
                                 onPressed: () {
                                   if (_fontSizeMultiplier < 2.0) {
                                     setState(() => _fontSizeMultiplier += 0.1);
@@ -372,7 +404,7 @@ class _SettingsBottomSheetState extends State < SettingsBottomSheet > {
                   Expanded(
                     child: Container(
                       padding: const EdgeInsets.all(12),
-                      height: 85,
+                      constraints: const BoxConstraints(minHeight: 100),
                       decoration: BoxDecoration(
                         color: _theme.backgroundColor.withOpacity(0.3),
                         borderRadius: BorderRadius.circular(20),
@@ -382,17 +414,20 @@ class _SettingsBottomSheetState extends State < SettingsBottomSheet > {
                         children: [
                           Text(
                             AppStrings.t('Интервал', 'Line height'),
-                            style: TextStyle(fontSize: 13, color: secondaryTextColor),
+                            style: TextStyle(
+                                fontSize: 13, color: secondaryTextColor),
                           ),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               IconButton(
                                 visualDensity: VisualDensity.compact,
-                                icon: Icon(Icons.remove_circle_outline, size: 24, color: primaryTextColor),
+                                icon: Icon(Icons.remove_circle_outline,
+                                    size: 24, color: primaryTextColor),
                                 onPressed: () {
                                   if (_lineHeight > 1.25) {
-                                    final next = double.parse((_lineHeight - 0.1).toStringAsFixed(1));
+                                    final next = double.parse(
+                                        (_lineHeight - 0.1).toStringAsFixed(1));
                                     setState(() => _lineHeight = next);
                                     widget.onLineHeightChanged(next);
                                   }
@@ -400,14 +435,19 @@ class _SettingsBottomSheetState extends State < SettingsBottomSheet > {
                               ),
                               Text(
                                 _lineHeight.toStringAsFixed(1),
-                                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: primaryTextColor),
+                                style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                    color: primaryTextColor),
                               ),
                               IconButton(
                                 visualDensity: VisualDensity.compact,
-                                icon: Icon(Icons.add_circle_outline, size: 24, color: primaryTextColor),
+                                icon: Icon(Icons.add_circle_outline,
+                                    size: 24, color: primaryTextColor),
                                 onPressed: () {
                                   if (_lineHeight < 2.15) {
-                                    final next = double.parse((_lineHeight + 0.1).toStringAsFixed(1));
+                                    final next = double.parse(
+                                        (_lineHeight + 0.1).toStringAsFixed(1));
                                     setState(() => _lineHeight = next);
                                     widget.onLineHeightChanged(next);
                                   }
@@ -423,7 +463,7 @@ class _SettingsBottomSheetState extends State < SettingsBottomSheet > {
                   Expanded(
                     child: Container(
                       padding: const EdgeInsets.all(12),
-                      height: 85,
+                      constraints: const BoxConstraints(minHeight: 100),
                       decoration: BoxDecoration(
                         color: _theme.backgroundColor.withOpacity(0.3),
                         borderRadius: BorderRadius.circular(20),
@@ -433,14 +473,16 @@ class _SettingsBottomSheetState extends State < SettingsBottomSheet > {
                         children: [
                           Text(
                             AppStrings.t('Поля', 'Margins'),
-                            style: TextStyle(fontSize: 13, color: secondaryTextColor),
+                            style: TextStyle(
+                                fontSize: 13, color: secondaryTextColor),
                           ),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               IconButton(
                                 visualDensity: VisualDensity.compact,
-                                icon: Icon(Icons.remove_circle_outline, size: 24, color: primaryTextColor),
+                                icon: Icon(Icons.remove_circle_outline,
+                                    size: 24, color: primaryTextColor),
                                 onPressed: () {
                                   if (_horizontalPadding > 12) {
                                     final next = _horizontalPadding - 4;
@@ -451,11 +493,15 @@ class _SettingsBottomSheetState extends State < SettingsBottomSheet > {
                               ),
                               Text(
                                 '${_horizontalPadding.round()}',
-                                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: primaryTextColor),
+                                style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                    color: primaryTextColor),
                               ),
                               IconButton(
                                 visualDensity: VisualDensity.compact,
-                                icon: Icon(Icons.add_circle_outline, size: 24, color: primaryTextColor),
+                                icon: Icon(Icons.add_circle_outline,
+                                    size: 24, color: primaryTextColor),
                                 onPressed: () {
                                   if (_horizontalPadding < 36) {
                                     final next = _horizontalPadding + 4;

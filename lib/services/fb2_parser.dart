@@ -1,7 +1,9 @@
-import 'package:archive/archive.dart';
+import 'books/book_source.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:xml/xml.dart';
+import '../models/parsed_book.dart';
+export '../models/parsed_book.dart';
 
 /// Декодирует байты FB2 с поддержкой UTF-8 и Windows-1251
 /// Декодирует байты FB2 (включая .fb2.zip) с поддержкой UTF-8 и Windows-1251
@@ -10,12 +12,11 @@ String decodeFb2Bytes(Uint8List bytes) {
 
   // Проверяем сигнатуру ZIP-архива ("PK")
   if (bytes.length >= 2 && bytes[0] == 0x50 && bytes[1] == 0x4B) {
-    final archive = ZipDecoder().decodeBytes(bytes);
-    final fb2File = archive.files.firstWhere(
-          (f) => f.isFile && f.name.toLowerCase().endsWith('.fb2'),
-      orElse: () => archive.files.firstWhere((f) => f.isFile),
-    );
-    fb2Bytes = Uint8List.fromList(fb2File.content as List<int>);
+    final archive = BookArchive(bytes);
+    final path = findFb2ArchivePath(archive);
+    if (path == null)
+      throw const FormatException('Archive contains no FB2 book');
+    fb2Bytes = archive.read(path);
   }
 
   final headerLength = fb2Bytes.length < 200 ? fb2Bytes.length : 200;
@@ -31,6 +32,26 @@ String decodeFb2Bytes(Uint8List bytes) {
     return _decodeWindows1251(fb2Bytes);
   }
 }
+
+/// Old imports may contain FictionBook XML without an .fb2 entry name.
+String? findFb2ArchivePath(BookArchive archive) {
+  final named =
+      archive.paths.where((p) => p.toLowerCase().endsWith('.fb2')).firstOrNull;
+  if (named != null) return named;
+  for (final path in archive.paths) {
+    final bytes = archive.read(path);
+    final prefix = latin1.decode(bytes.take(4096).toList());
+    if (!prefix.contains('FictionBook')) continue;
+    try {
+      if (XmlDocument.parse(decodeFb2Bytes(bytes)).rootElement.name.local ==
+          'FictionBook') return path;
+    } on FormatException {
+      continue;
+    }
+  }
+  return null;
+}
+
 String _decodeWindows1251(Uint8List bytes) {
   const table80toBF =
       '\u0402\u0403\u201A\u0453\u201E\u2026\u2020\u2021\u20AC\u2030\u0409\u2039\u040A\u040C\u040B\u040F'
@@ -49,77 +70,6 @@ String _decodeWindows1251(Uint8List bytes) {
     }
   }
   return buffer.toString();
-}
-
-/// =========================
-/// MODELS
-/// =========================
-
-class ParsedBook {
-  final String filePath;
-  final String title;
-  final String author;
-  final List<BookElement> elements;
-  final Map<String, Uint8List> images;
-  final List<ChapterData> chapters;
-  final Uint8List? cover;
-
-  ParsedBook({
-    required this.filePath,
-    required this.title,
-    required this.author,
-    required this.elements,
-    required this.images,
-    required this.chapters,
-    required this.cover,
-  });
-}
-
-class ChapterData {
-  final String title;
-  final int elementIndex;
-
-  ChapterData({
-    required this.title,
-    required this.elementIndex,
-  });
-}
-
-/// =========================
-/// BOOK ELEMENTS
-/// =========================
-
-enum ParagraphType {
-  normal,
-  subtitle,
-  epigraph,
-  cite,
-  poem,
-  textAuthor,
-}
-
-abstract class BookElement {}
-
-class ParagraphElement extends BookElement {
-  final String text;
-  final ParagraphType type;
-  final bool isContinuation;
-
-  ParagraphElement(
-      this.text, {
-        this.type = ParagraphType.normal,
-        this.isContinuation = false,
-      });
-}
-
-class TitleElement extends BookElement {
-  final String text;
-  TitleElement(this.text);
-}
-
-class ImageElement extends BookElement {
-  final String imageId;
-  ImageElement(this.imageId);
 }
 
 /// =========================
@@ -159,11 +109,13 @@ String _extractTitleText(XmlElement titleNode) {
 
 ParsedBook parseFb2(String xmlString, {String filePath = ''}) {
   final document = XmlDocument.parse(xmlString);
+  if (document.rootElement.name.local != 'FictionBook') {
+    throw const FormatException('Expected a FictionBook document');
+  }
 
-  Iterable<XmlElement> find(String name) =>
-      document.descendants
-          .whereType<XmlElement>()
-          .where((e) => e.name.local == name);
+  Iterable<XmlElement> find(String name) => document.descendants
+      .whereType<XmlElement>()
+      .where((e) => e.name.local == name);
 
   final titleInfo = find('title-info').firstOrNull;
 
@@ -184,16 +136,16 @@ ParsedBook parseFb2(String xmlString, {String filePath = ''}) {
 
   if (authorNode != null) {
     final firstName = authorNode.children
-        .whereType<XmlElement>()
-        .firstWhereOrNull((e) => e.name.local == 'first-name')
-        ?.innerText
-        .trim() ??
+            .whereType<XmlElement>()
+            .firstWhereOrNull((e) => e.name.local == 'first-name')
+            ?.innerText
+            .trim() ??
         '';
     final lastName = authorNode.children
-        .whereType<XmlElement>()
-        .firstWhereOrNull((e) => e.name.local == 'last-name')
-        ?.innerText
-        .trim() ??
+            .whereType<XmlElement>()
+            .firstWhereOrNull((e) => e.name.local == 'last-name')
+            ?.innerText
+            .trim() ??
         '';
     final fullName = _cleanText('$firstName $lastName');
     if (fullName.isNotEmpty) {
@@ -253,18 +205,19 @@ ParsedBook parseFb2(String xmlString, {String filePath = ''}) {
 }
 
 void parseSection(
-    XmlElement parent,
-    List<BookElement> elements,
-    List<ChapterData> chapters, {
-      ParagraphType contextType = ParagraphType.normal,
-    }) {
+  XmlElement parent,
+  List<BookElement> elements,
+  List<ChapterData> chapters, {
+  ParagraphType contextType = ParagraphType.normal,
+}) {
   for (final node in parent.children.whereType<XmlElement>()) {
     final name = node.name.local;
 
     if (name == 'section') {
       parseSection(node, elements, chapters, contextType: contextType);
     } else if (name == 'epigraph') {
-      parseSection(node, elements, chapters, contextType: ParagraphType.epigraph);
+      parseSection(node, elements, chapters,
+          contextType: ParagraphType.epigraph);
     } else if (name == 'cite') {
       parseSection(node, elements, chapters, contextType: ParagraphType.cite);
     } else if (name == 'poem' || name == 'stanza') {

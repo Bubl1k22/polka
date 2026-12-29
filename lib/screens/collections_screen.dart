@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../constants/app_colors.dart';
 import '../constants/app_strings.dart';
-import '../services/fb2_parser.dart';
+import '../models/parsed_book.dart';
 import '../widgets/book_card.dart';
 
 class CollectionsScreen extends StatelessWidget {
@@ -9,7 +9,8 @@ class CollectionsScreen extends StatelessWidget {
   final Map<String, List<String>> collections;
   final Function(String name) onCreateCollection;
   final Function(String name) onDeleteCollection;
-  final Function(String collectionName, String bookPath) onToggleBookInCollection;
+  final Function(String collectionName, String bookPath)
+      onToggleBookInCollection;
   final Function(ParsedBook book) onDeleteBook;
   final Function(ParsedBook book) onToggleFavorite;
   final bool Function(ParsedBook book) isFavorite;
@@ -163,7 +164,8 @@ class CollectionsScreen extends StatelessWidget {
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.add_rounded, color: AppColors.textPrimary, size: 28),
+            icon: const Icon(Icons.add_rounded,
+                color: AppColors.textPrimary, size: 28),
             onPressed: () => _showCreateDialog(context),
           ),
           const SizedBox(width: 8),
@@ -171,150 +173,150 @@ class CollectionsScreen extends StatelessWidget {
       ),
       body: names.isEmpty
           ? Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.collections_bookmark_outlined,
-                size: 56,
-                color: AppColors.textSecondary.withOpacity(0.4),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                AppStrings.t(
-                  'Пока нет коллекций',
-                  'No collections yet',
-                ),
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 16,
-                ),
-              ),
-              const SizedBox(height: 20),
-              ElevatedButton(
-                onPressed: () => _showCreateDialog(context),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.orange,
-                  foregroundColor: const Color(0xFF802E00),
-                  elevation: 0,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 12,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                ),
-                child: Text(
-                  AppStrings.t('Создать коллекцию', 'Create collection'),
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      )
-          : ListView.separated(
-        padding: const EdgeInsets.all(16),
-        itemCount: names.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 16),
-        itemBuilder: (context, index) {
-          final name = names[index];
-          final paths = collections[name] ?? [];
-          final collectionBooks =
-          books.where((b) => paths.contains(b.filePath)).toList();
-
-          return GestureDetector(
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => _CollectionBooksScreen(
-                    collectionName: name,
-                    allBooks: books,
-                    initialPaths: List<String>.from(paths),
-                    onToggleBook: (path) =>
-                        onToggleBookInCollection(name, path),
-                    onDeleteBook: onDeleteBook,
-                    onToggleFavorite: onToggleFavorite,
-                    isFavorite: isFavorite,
-                    getProgress: getProgress,
-                    onProgressChanged: onProgressChanged,
-                  ),
-                ),
-              );
-            },
-            onLongPress: () => _confirmDeleteCollection(context, name),
-            child: Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AppColors.cardBackground,
-                borderRadius: BorderRadius.circular(24),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 60,
-                    height: 60,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(16),
-                      color: AppColors.orange.withOpacity(0.15),
-                      border: Border.all(
-                        color: AppColors.orange.withOpacity(0.4),
-                        width: 1.5,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 32),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.collections_bookmark_outlined,
+                      size: 56,
+                      color: AppColors.textSecondary.withOpacity(0.4),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      AppStrings.t(
+                        'Пока нет коллекций',
+                        'No collections yet',
+                      ),
+                      style: const TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 16,
                       ),
                     ),
-                    child: const Icon(
-                      Icons.collections_bookmark_rounded,
-                      color: AppColors.orange,
-                      size: 28,
+                    const SizedBox(height: 20),
+                    ElevatedButton(
+                      onPressed: () => _showCreateDialog(context),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.orange,
+                        foregroundColor: const Color(0xFF802E00),
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 24,
+                          vertical: 12,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                      ),
+                      child: Text(
+                        AppStrings.t('Создать коллекцию', 'Create collection'),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  ],
+                ),
+              ),
+            )
+          : ListView.separated(
+              padding: const EdgeInsets.all(16),
+              itemCount: names.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 16),
+              itemBuilder: (context, index) {
+                final name = names[index];
+                final paths = collections[name] ?? [];
+                final collectionBooks =
+                    books.where((b) => paths.contains(b.filePath)).toList();
+
+                return GestureDetector(
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => _CollectionBooksScreen(
+                          collectionName: name,
+                          allBooks: books,
+                          initialPaths: List<String>.from(paths),
+                          onToggleBook: (path) =>
+                              onToggleBookInCollection(name, path),
+                          onDeleteBook: onDeleteBook,
+                          onToggleFavorite: onToggleFavorite,
+                          isFavorite: isFavorite,
+                          getProgress: getProgress,
+                          onProgressChanged: onProgressChanged,
+                        ),
+                      ),
+                    );
+                  },
+                  onLongPress: () => _confirmDeleteCollection(context, name),
+                  child: Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: AppColors.cardBackground,
+                      borderRadius: BorderRadius.circular(24),
+                    ),
+                    child: Row(
                       children: [
-                        Text(
-                          name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w500,
-                            color: AppColors.textPrimary,
+                        Container(
+                          width: 60,
+                          height: 60,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(16),
+                            color: AppColors.orange.withOpacity(0.15),
+                            border: Border.all(
+                              color: AppColors.orange.withOpacity(0.4),
+                              width: 1.5,
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.collections_bookmark_rounded,
+                            color: AppColors.orange,
+                            size: 28,
                           ),
                         ),
-                        const SizedBox(height: 6),
-                        Text(
-                          _pluralizeBooks(collectionBooks.length),
-                          style: const TextStyle(
-                            fontSize: 13,
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w500,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                _pluralizeBooks(collectionBooks.length),
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(
+                            Icons.delete_outline_rounded,
                             color: AppColors.textSecondary,
                           ),
+                          onPressed: () =>
+                              _confirmDeleteCollection(context, name),
                         ),
                       ],
                     ),
                   ),
-                  IconButton(
-                    icon: const Icon(
-                      Icons.delete_outline_rounded,
-                      color: AppColors.textSecondary,
-                    ),
-                    onPressed: () =>
-                        _confirmDeleteCollection(context, name),
-                  ),
-                ],
-              ),
+                );
+              },
             ),
-          );
-        },
-      ),
     );
   }
 }
@@ -394,59 +396,59 @@ class _CollectionBooksScreenState extends State<_CollectionBooksScreen> {
                   Expanded(
                     child: widget.allBooks.isEmpty
                         ? Center(
-                      child: Text(
-                        AppStrings.t(
-                          'В библиотеке пока нет книг',
-                          'No books in library yet',
-                        ),
-                        style: const TextStyle(
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    )
+                            child: Text(
+                              AppStrings.t(
+                                'В библиотеке пока нет книг',
+                                'No books in library yet',
+                              ),
+                              style: const TextStyle(
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          )
                         : ListView.builder(
-                      itemCount: widget.allBooks.length,
-                      itemBuilder: (_, index) {
-                        final book = widget.allBooks[index];
-                        final isChecked =
-                        _selectedPaths.contains(book.filePath);
+                            itemCount: widget.allBooks.length,
+                            itemBuilder: (_, index) {
+                              final book = widget.allBooks[index];
+                              final isChecked =
+                                  _selectedPaths.contains(book.filePath);
 
-                        return CheckboxListTile(
-                          value: isChecked,
-                          activeColor: AppColors.orange,
-                          checkColor: const Color(0xFF802E00),
-                          title: Text(
-                            book.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: AppColors.textPrimary,
-                              fontSize: 15,
-                            ),
+                              return CheckboxListTile(
+                                value: isChecked,
+                                activeColor: AppColors.orange,
+                                checkColor: const Color(0xFF802E00),
+                                title: Text(
+                                  book.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: AppColors.textPrimary,
+                                    fontSize: 15,
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  book.author,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: AppColors.textSecondary,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                                onChanged: (_) {
+                                  setState(() {
+                                    if (isChecked) {
+                                      _selectedPaths.remove(book.filePath);
+                                    } else {
+                                      _selectedPaths.add(book.filePath);
+                                    }
+                                  });
+                                  setSheetState(() {});
+                                  widget.onToggleBook(book.filePath);
+                                },
+                              );
+                            },
                           ),
-                          subtitle: Text(
-                            book.author,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: AppColors.textSecondary,
-                              fontSize: 12,
-                            ),
-                          ),
-                          onChanged: (_) {
-                            setState(() {
-                              if (isChecked) {
-                                _selectedPaths.remove(book.filePath);
-                              } else {
-                                _selectedPaths.add(book.filePath);
-                              }
-                            });
-                            setSheetState(() {});
-                            widget.onToggleBook(book.filePath);
-                          },
-                        );
-                      },
-                    ),
                   ),
                 ],
               ),
@@ -475,7 +477,8 @@ class _CollectionBooksScreenState extends State<_CollectionBooksScreen> {
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.add_rounded, color: AppColors.textPrimary, size: 28),
+            icon: const Icon(Icons.add_rounded,
+                color: AppColors.textPrimary, size: 28),
             onPressed: _showManageBooksSheet,
           ),
           const SizedBox(width: 8),
@@ -483,59 +486,59 @@ class _CollectionBooksScreenState extends State<_CollectionBooksScreen> {
       ),
       body: collectionBooks.isEmpty
           ? Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              AppStrings.t(
-                'В этой коллекции пока пусто',
-                'This collection is empty',
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    AppStrings.t(
+                      'В этой коллекции пока пусто',
+                      'This collection is empty',
+                    ),
+                    style: const TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 16,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  TextButton(
+                    onPressed: _showManageBooksSheet,
+                    child: Text(
+                      AppStrings.t('Добавить книги', 'Add books'),
+                      style: const TextStyle(
+                        color: AppColors.orange,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              style: const TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 16,
-              ),
-            ),
-            const SizedBox(height: 16),
-            TextButton(
-              onPressed: _showManageBooksSheet,
-              child: Text(
-                AppStrings.t('Добавить книги', 'Add books'),
-                style: const TextStyle(
-                  color: AppColors.orange,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
-        ),
-      )
+            )
           : ListView.separated(
-        padding: const EdgeInsets.all(16),
-        itemCount: collectionBooks.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 16),
-        itemBuilder: (context, index) {
-          final book = collectionBooks[index];
-          return BookCard(
-            book: book,
-            isFavorite: widget.isFavorite(book),
-            progress: widget.getProgress(book),
-            onFavoriteToggle: () {
-              widget.onToggleFavorite(book);
-              setState(() {});
-            },
-            onDelete: () {
-              widget.onDeleteBook(book);
-              setState(() => _selectedPaths.remove(book.filePath));
-            },
-            onProgressChanged: (v) {
-              widget.onProgressChanged(book, v);
-              setState(() {});
-            },
-          );
-        },
-      ),
+              padding: const EdgeInsets.all(16),
+              itemCount: collectionBooks.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 16),
+              itemBuilder: (context, index) {
+                final book = collectionBooks[index];
+                return BookCard(
+                  book: book,
+                  isFavorite: widget.isFavorite(book),
+                  progress: widget.getProgress(book),
+                  onFavoriteToggle: () {
+                    widget.onToggleFavorite(book);
+                    setState(() {});
+                  },
+                  onDelete: () {
+                    widget.onDeleteBook(book);
+                    setState(() => _selectedPaths.remove(book.filePath));
+                  },
+                  onProgressChanged: (v) {
+                    widget.onProgressChanged(book, v);
+                    setState(() {});
+                  },
+                );
+              },
+            ),
     );
   }
 }
