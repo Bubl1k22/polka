@@ -46,7 +46,7 @@ CI требует минимум **85% строк всего приложени�
 ## CI и релизы
 
 [Workflow](.github/workflows/ci.yml) запускается для PR и каждого push в `main`.
-Сначала выполняются все проверки. В PR собирается debug APK, доступный в Actions
+Сначала выполняются все проверки. Запуски для разных push в `main` не отменяют друг друга. В PR собирается debug APK, доступный в Actions
 Artifacts. После успешного push в `main` собираются подписанные APK и AAB и
 публикуется отдельный development prerelease `build-<номер>-<SHA>`.
 

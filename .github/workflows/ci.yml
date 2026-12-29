@@ -9,7 +9,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: polka-${{ github.workflow }}-${{ github.ref }}
+  # Keep one run per PR, but give every main push its own group so a burst
+  # of pushes cannot replace a pending release in GitHub's concurrency queue.
+  group: polka-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
