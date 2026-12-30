@@ -16,13 +16,33 @@ class ReadingHeatmapCard extends StatefulWidget {
 
 class _ReadingHeatmapCardState extends State<ReadingHeatmapCard> {
   static const _monthsNominative = [
-    'Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь',
-    'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь',
+    'Январь',
+    'Февраль',
+    'Март',
+    'Апрель',
+    'Май',
+    'Июнь',
+    'Июль',
+    'Август',
+    'Сентябрь',
+    'Октябрь',
+    'Ноябрь',
+    'Декабрь',
   ];
 
   static const _monthsGenitive = [
-    'января', 'февраля', 'марта', 'апреля', 'мая', 'июня',
-    'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря',
+    'января',
+    'февраля',
+    'марта',
+    'апреля',
+    'мая',
+    'июня',
+    'июля',
+    'августа',
+    'сентября',
+    'октября',
+    'ноября',
+    'декабря',
   ];
 
   static const _weekdays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
@@ -71,11 +91,11 @@ class _ReadingHeatmapCardState extends State<ReadingHeatmapCard> {
     final today = DateTime(now.year, now.month, now.day);
     final todayKey = ReadingStats.dateKey(today);
 
-    final isCurrentMonth =
-        _displayedMonth.year == today.year && _displayedMonth.month == today.month;
+    final isCurrentMonth = _displayedMonth.year == today.year &&
+        _displayedMonth.month == today.month;
 
     final firstDayOfMonth =
-    DateTime(_displayedMonth.year, _displayedMonth.month, 1);
+        DateTime(_displayedMonth.year, _displayedMonth.month, 1);
     final leadingEmpty = firstDayOfMonth.weekday - 1;
     final daysInMonth =
         DateTime(_displayedMonth.year, _displayedMonth.month + 1, 0).day;
@@ -88,8 +108,8 @@ class _ReadingHeatmapCardState extends State<ReadingHeatmapCard> {
     final summaryText = !hasActivity
         ? 'Нет чтения'
         : selectedStats.seconds > 0
-        ? '${selectedStats.pages} стр. · ${ReadingStats.formatDuration(selectedStats.seconds)}'
-        : '${selectedStats.pages} стр.';
+            ? '${selectedStats.pages} стр. · ${ReadingStats.formatDuration(selectedStats.seconds)}'
+            : '${selectedStats.pages} стр.';
 
     return Container(
       width: double.infinity,
@@ -104,14 +124,15 @@ class _ReadingHeatmapCardState extends State<ReadingHeatmapCard> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
+              Expanded(
+                  child: Text(
                 '${_monthsNominative[_displayedMonth.month - 1]} ${_displayedMonth.year}',
                 style: const TextStyle(
                   color: AppColors.textPrimary,
                   fontSize: 17,
                   fontWeight: FontWeight.w600,
                 ),
-              ),
+              )),
               Row(
                 children: [
                   IconButton(
@@ -191,11 +212,11 @@ class _ReadingHeatmapCardState extends State<ReadingHeatmapCard> {
                     border: isSelected
                         ? Border.all(color: Colors.white, width: 1.5)
                         : isToday
-                        ? Border.all(
-                      color: AppColors.orange.withValues(alpha: 0.6),
-                      width: 1,
-                    )
-                        : null,
+                            ? Border.all(
+                                color: AppColors.orange.withValues(alpha: 0.6),
+                                width: 1,
+                              )
+                            : null,
                   ),
                   child: Text(
                     '$dayNumber',
@@ -203,8 +224,8 @@ class _ReadingHeatmapCardState extends State<ReadingHeatmapCard> {
                       color: isFuture
                           ? AppColors.textSecondary.withValues(alpha: 0.3)
                           : count > 15
-                          ? Colors.white
-                          : AppColors.textPrimary,
+                              ? Colors.white
+                              : AppColors.textPrimary,
                       fontSize: 13,
                       fontWeight: isSelected || isToday || count > 0
                           ? FontWeight.w600
@@ -226,8 +247,9 @@ class _ReadingHeatmapCardState extends State<ReadingHeatmapCard> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 4,
                   children: [
                     Text(
                       _formatDate(_selectedDate),

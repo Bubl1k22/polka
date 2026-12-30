@@ -84,88 +84,73 @@ class _QuoteShareSheetState extends State<QuoteShareSheet> {
   Future<ui.Image?> _captureCardImage() async {
     await WidgetsBinding.instance.endOfFrame;
     final boundary =
-    _cardKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+        _cardKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
     if (boundary == null) return null;
     return boundary.toImage(pixelRatio: 2.5);
   }
 
-  Future<void> _saveCard() async {
+  Future<void> _saveCard() => _exportCard(save: true);
+
+  Future<void> _shareCard() => _exportCard(save: false);
+
+  Future<void> _exportCard({required bool save}) async {
     if (_isSaving || _isSharing) return;
-    final image = await _captureCardImage();
-    if (image == null) return;
-
-    setState(() => _isSaving = true);
-
+    setState(() {
+      _isSaving = save;
+      _isSharing = !save;
+    });
+    ui.Image? image;
     try {
+      image = await _captureCardImage();
+      if (image == null || !mounted) return;
       final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
       final bytes = byteData?.buffer.asUint8List();
-      if (bytes == null) return;
+      if (bytes == null || !mounted) return;
 
-      await Gal.putImageBytes(
-        bytes,
-        name: 'polka_quote_${DateTime.now().millisecondsSinceEpoch}',
-      );
-
-      if (mounted) {
-        HapticFeedback.lightImpact();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              AppStrings.t('Сохранено в галерею', 'Saved to gallery'),
-            ),
+      if (save) {
+        await Gal.putImageBytes(
+          bytes,
+          name: 'polka_quote_${DateTime.now().millisecondsSinceEpoch}',
+        );
+        if (mounted) {
+          HapticFeedback.lightImpact();
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content:
+                Text(AppStrings.t('Сохранено в галерею', 'Saved to gallery')),
             behavior: SnackBarBehavior.floating,
             duration: const Duration(seconds: 2),
-          ),
-        );
+          ));
+        }
+      } else {
+        final dir = await getTemporaryDirectory();
+        final file = File(
+            '${dir.path}/polka_quote_${DateTime.now().millisecondsSinceEpoch}.png');
+        await file.writeAsBytes(bytes);
+        if (!mounted) return;
+        final box = context.findRenderObject() as RenderBox;
+        await SharePlus.instance.share(ShareParams(
+          files: [XFile(file.path)],
+          sharePositionOrigin: box.localToGlobal(Offset.zero) & box.size,
+        ));
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              AppStrings.t(
-                'Не удалось сохранить картинку',
-                'Failed to save image',
-              ),
-            ),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(save
+              ? AppStrings.t(
+                  'Не удалось сохранить картинку', 'Failed to save image')
+              : AppStrings.t(
+                  'Не удалось поделиться цитатой', 'Failed to share quote')),
+          behavior: SnackBarBehavior.floating,
+        ));
       }
     } finally {
-      image.dispose();
-      if (mounted) {
-        setState(() => _isSaving = false);
-      }
-    }
-  }
-
-  Future<void> _shareCard() async {
-    if (_isSharing || _isSaving) return;
-    final image = await _captureCardImage();
-    if (image == null) return;
-
-    setState(() => _isSharing = true);
-
-    try {
-      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-      final bytes = byteData?.buffer.asUint8List();
-      if (bytes == null) return;
-
-      final dir = await getTemporaryDirectory();
-      final file = File(
-        '${dir.path}/polka_quote_${DateTime.now().millisecondsSinceEpoch}.png',
-      );
-      await file.writeAsBytes(bytes);
-
-      await SharePlus.instance.share(
-        ShareParams(files: [XFile(file.path)]),
-      );
-    } finally {
-      image.dispose();
-      if (mounted) {
-        setState(() => _isSharing = false);
-      }
+      image?.dispose();
+      if (mounted)
+        setState(() {
+          _isSaving = false;
+          _isSharing = false;
+        });
     }
   }
 
@@ -175,228 +160,236 @@ class _QuoteShareSheetState extends State<QuoteShareSheet> {
     final cleanQuote = widget.quoteText.replaceAll('\u00AD', '').trim();
     final hasAuthor = widget.author != null && widget.author!.trim().isNotEmpty;
 
-    return Container(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        12,
-        20,
-        MediaQuery.of(context).padding.bottom + 20,
-      ),
-      decoration: const BoxDecoration(
-        color: Color(0xFF1C1C1E),
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: Colors.white24,
-              borderRadius: BorderRadius.circular(2),
+    return SingleChildScrollView(
+      child: Container(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          12,
+          20,
+          MediaQuery.of(context).padding.bottom + 20,
+        ),
+        decoration: const BoxDecoration(
+          color: Color(0xFF1C1C1E),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: Colors.white24,
+                borderRadius: BorderRadius.circular(2),
+              ),
             ),
-          ),
-          const SizedBox(height: 20),
+            const SizedBox(height: 20),
 
-          // Скругление оставляем только для превью, внутрь RepaintBoundary идёт чистый прямоугольник
-          ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: RepaintBoundary(
-              key: _cardKey,
-              child: Container(
-                width: double.infinity,
-                color: style.bg,
-                child: Stack(
-                  children: [
-                    if (style.bgImage != null)
-                      Positioned.fill(
-                        child: Image.asset(
-                          style.bgImage!,
-                          fit: BoxFit.cover,
-                          filterQuality: FilterQuality.medium,
-                        ),
-                      ),
-                    Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            '“',
-                            style: TextStyle(
-                              fontFamily: 'NotoSerif',
-                              fontSize: 42,
-                              height: 0.7,
-                              color: style.accent,
-                            ),
+            // Скругление оставляем только для превью, внутрь RepaintBoundary идёт чистый прямоугольник
+            ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: RepaintBoundary(
+                key: _cardKey,
+                child: Container(
+                  width: double.infinity,
+                  color: style.bg,
+                  child: Stack(
+                    children: [
+                      if (style.bgImage != null)
+                        Positioned.fill(
+                          child: Image.asset(
+                            style.bgImage!,
+                            fit: BoxFit.cover,
+                            filterQuality: FilterQuality.medium,
                           ),
-                          const SizedBox(height: 8),
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(maxHeight: 280),
-                            child: Text(
-                              cleanQuote,
-                              overflow: TextOverflow.fade,
+                        ),
+                      Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              '“',
                               style: TextStyle(
                                 fontFamily: 'NotoSerif',
-                                fontSize: cleanQuote.length > 220 ? 14 : 17,
-                                height: 1.5,
-                                color: style.text,
+                                fontSize: 42,
+                                height: 0.7,
+                                color: style.accent,
                               ),
                             ),
-                          ),
-                          const SizedBox(height: 20),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      widget.bookTitle,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        color: style.text,
-                                      ),
-                                    ),
-                                    if (hasAuthor) ...[
-                                      const SizedBox(height: 2),
+                            const SizedBox(height: 8),
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxHeight: 280),
+                              child: Text(
+                                cleanQuote,
+                                overflow: TextOverflow.fade,
+                                style: TextStyle(
+                                  fontFamily: 'NotoSerif',
+                                  fontSize: cleanQuote.length > 220 ? 14 : 17,
+                                  height: 1.5,
+                                  color: style.text,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 20),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
                                       Text(
-                                        widget.author!,
+                                        widget.bookTitle,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
-                                          fontSize: 12,
-                                          color: style.secondary,
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w600,
+                                          color: style.text,
                                         ),
                                       ),
+                                      if (hasAuthor) ...[
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          widget.author!,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            color: style.secondary,
+                                          ),
+                                        ),
+                                      ],
                                     ],
-                                  ],
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(width: 12),
-                              Image.asset(
-                                'assets/images/logo.png',
-                                height: 22,
-                                color: style.accent,
-                              ),
-                            ],
-                          ),
-                        ],
+                                const SizedBox(width: 12),
+                                Image.asset(
+                                  'assets/images/logo.png',
+                                  height: 22,
+                                  color: style.accent,
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
 
-          const SizedBox(height: 18),
+            const SizedBox(height: 18),
 
-          // Выбор стиля карточки
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: List.generate(_styles.length, (index) {
-              final s = _styles[index];
-              final isSelected = index == _selectedStyle;
-              return GestureDetector(
-                onTap: () => setState(() => _selectedStyle = index),
-                child: Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 6),
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: s.bg,
-                    shape: BoxShape.circle,
-                    image: s.bgImage != null
-                        ? DecorationImage(
-                      image: AssetImage(s.bgImage!),
-                      fit: BoxFit.cover,
-                    )
-                        : null,
-                    border: Border.all(
-                      color: isSelected ? AppColors.orange : Colors.white24,
-                      width: isSelected ? 2.5 : 1,
+            // Выбор стиля карточки
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: List.generate(_styles.length, (index) {
+                final s = _styles[index];
+                final isSelected = index == _selectedStyle;
+                return Tooltip(
+                  message: s.name,
+                  child: GestureDetector(
+                    onTap: (_isSaving || _isSharing)
+                        ? null
+                        : () => setState(() => _selectedStyle = index),
+                    child: Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 6),
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: s.bg,
+                        shape: BoxShape.circle,
+                        image: s.bgImage != null
+                            ? DecorationImage(
+                                image: AssetImage(s.bgImage!),
+                                fit: BoxFit.cover,
+                              )
+                            : null,
+                        border: Border.all(
+                          color: isSelected ? AppColors.orange : Colors.white24,
+                          width: isSelected ? 2.5 : 1,
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              );
-            }),
-          ),
+                );
+              }),
+            ),
 
-          const SizedBox(height: 18),
+            const SizedBox(height: 18),
 
-          // Кнопки: скачать в галерею + поделиться
-          Row(
-            children: [
-              SizedBox(
-                width: 50,
-                height: 50,
-                child: ElevatedButton(
-                  onPressed: (_isSaving || _isSharing) ? null : _saveCard,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF2C2C2E),
-                    foregroundColor: Colors.white,
-                    padding: EdgeInsets.zero,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    elevation: 0,
-                  ),
-                  child: _isSaving
-                      ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
-                      : const Icon(Icons.download_rounded, size: 22),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: SizedBox(
+            // Кнопки: скачать в галерею + поделиться
+            Row(
+              children: [
+                SizedBox(
+                  width: 50,
                   height: 50,
-                  child: ElevatedButton.icon(
-                    onPressed: (_isSharing || _isSaving) ? null : _shareCard,
+                  child: ElevatedButton(
+                    onPressed: (_isSaving || _isSharing) ? null : _saveCard,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.orange,
+                      backgroundColor: const Color(0xFF2C2C2E),
                       foregroundColor: Colors.white,
+                      padding: EdgeInsets.zero,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
                       ),
                       elevation: 0,
                     ),
-                    icon: _isSharing
+                    child: _isSaving
                         ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.download_rounded, size: 22),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: SizedBox(
+                    height: 50,
+                    child: ElevatedButton.icon(
+                      onPressed: (_isSharing || _isSaving) ? null : _shareCard,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.orange,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        elevation: 0,
                       ),
-                    )
-                        : const Icon(Icons.ios_share_rounded, size: 20),
-                    label: Text(
-                      AppStrings.t('Поделиться цитатой', 'Share quote'),
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
+                      icon: _isSharing
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(Icons.ios_share_rounded, size: 20),
+                      label: Text(
+                        AppStrings.t('Поделиться цитатой', 'Share quote'),
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ],
-          ),
-        ],
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

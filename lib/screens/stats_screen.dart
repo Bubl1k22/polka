@@ -54,12 +54,15 @@ class _StatsScreenState extends State<StatsScreen> {
         ),
         child: Column(
           children: [
-            Text(
-              value,
-              style: const TextStyle(
-                color: AppColors.orange,
-                fontSize: 22,
-                fontWeight: FontWeight.w700,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                value,
+                style: const TextStyle(
+                  color: AppColors.orange,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
             const SizedBox(height: 4),
@@ -109,7 +112,8 @@ class _StatsScreenState extends State<StatsScreen> {
               const SizedBox(width: 10),
               _buildStatTile('$streak дн.', AppStrings.t('Серия', 'Streak')),
               const SizedBox(width: 10),
-              _buildStatTile('$totalPages', AppStrings.t('Всего стр.', 'Total')),
+              _buildStatTile(
+                  '$totalPages', AppStrings.t('Всего стр.', 'Total')),
             ],
           ),
           const SizedBox(height: 16),
