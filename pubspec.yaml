@@ -1,5 +1,5 @@
 name: polka
-description: "A new Flutter project."
+description: "Offline FB2 and EPUB reader."
 publish_to: 'none'
 
 version: 1.0.0+1
@@ -27,13 +27,12 @@ dev_dependencies:
 
   flutter_lints: ^3.0.0
   flutter_launcher_icons: ^0.14.1
-  #flutter_native_splash: ^2.4.1
 
 flutter:
   uses-material-design: true
 
   assets:
-    - assets/images/
+    - assets/images/logo.png
 
   fonts:
     - family: Unbounded
@@ -52,10 +51,3 @@ flutter_launcher_icons:
   image_path: "assets/images/app_icon.png"
   adaptive_icon_background: "#211F1E"
   adaptive_icon_foreground: "assets/images/app_icon.png"
-
-flutter_native_splash:
-  color: "#211F1E"
-  image: "assets/images/splash_logo.png"
-  android_12:
-    color: "#211F1E"
-    image: "assets/images/splash_logo.png"
