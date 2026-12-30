@@ -13,7 +13,8 @@ class AndroidDocuments extends FileSelectorPlatform {
     String? confirmButtonText,
   }) async {
     final allowsFb2 = acceptedTypeGroups!.any((group) =>
-        group.mimeTypes?.contains('application/octet-stream') ?? false);
+        (group.mimeTypes?.contains('application/octet-stream') ?? false) ||
+        (group.mimeTypes?.contains('*/*') ?? false));
     return allowsFb2 ? XFile('/downloads/story.fb2') : null;
   }
 }
