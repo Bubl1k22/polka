@@ -8,6 +8,8 @@ import '../../models/parsed_book.dart';
 import '../../services/reader/book_paginator.dart';
 import '../../services/reader/reader_typography.dart';
 import '../../services/library_storage.dart';
+import '../../services/reading_stats.dart';
+import '../../widgets/quote_share_sheet.dart';
 import 'reader_themes.dart';
 import 'widgets/bottom_navigation_menu.dart';
 import 'widgets/settings_bottom_sheet.dart';
@@ -29,7 +31,13 @@ class ReaderScreen extends StatefulWidget {
   State<ReaderScreen> createState() => _ReaderScreenState();
 }
 
-class _ReaderScreenState extends State<ReaderScreen> {
+class _ReaderScreenState extends State<ReaderScreen>
+    with WidgetsBindingObserver {
+  final Set<ReaderPosition> _readPagesInSession = {};
+  DateTime? _sessionStart;
+  String _selectedText = '';
+  Offset? _pointerDownPos;
+  DateTime? _pointerDownTime;
   final PageController _controller = PageController();
 
   ReaderTheme _currentTheme = readerThemes[0];
@@ -72,6 +80,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _sessionStart = DateTime.now();
     LibraryStorage.saveLastOpenedBookPath(widget.book.filePath);
     _loadSavedSettingsAndProgress();
 
@@ -85,6 +95,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
         });
         _savePageProgress(page);
         _notifyProgress(page);
+        _recordPageRead(page);
       }
     });
   }
@@ -103,8 +114,38 @@ class _ReaderScreenState extends State<ReaderScreen> {
     }
   }
 
+  void _flushReadingTime() {
+    if (_sessionStart == null) return;
+    final elapsed = DateTime.now().difference(_sessionStart!).inSeconds;
+    _sessionStart = null;
+    ReadingStats.recordReadingTime(
+      bookTitle: widget.book.title,
+      seconds: elapsed,
+    );
+  }
+
+  void _recordPageRead(int page) {
+    if (page < _pageStarts.length &&
+        _readPagesInSession.add(_pageStarts[page])) {
+      ReadingStats.recordPageRead(bookTitle: widget.book.title);
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.detached) {
+      _flushReadingTime();
+    } else if (state == AppLifecycleState.resumed) {
+      _sessionStart = DateTime.now();
+    }
+  }
+
   @override
   void dispose() {
+    _flushReadingTime();
+    WidgetsBinding.instance.removeObserver(this);
     _rebuildDebounce?.cancel();
     _controller.dispose();
     super.dispose();
@@ -276,12 +317,13 @@ class _ReaderScreenState extends State<ReaderScreen> {
       }
       _isPaginating = false;
       _notifyProgress(currentPage);
+      if (_readPagesInSession.isEmpty) _recordPageRead(currentPage);
     });
   }
 
-  void _handleScreenTap(TapUpDetails details) {
+  void _handleScreenTap(Offset globalPosition) {
     final width = MediaQuery.of(context).size.width;
-    final dx = details.localPosition.dx;
+    final dx = globalPosition.dx;
 
     if (showMenu) {
       setState(() => showMenu = false);
@@ -336,6 +378,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
     if (_controller.hasClients) _controller.jumpToPage(page);
     _savePageProgress(page);
     _notifyProgress(page);
+    _recordPageRead(page);
   }
 
   void _showTocBottomSheet() {
@@ -686,6 +729,117 @@ class _ReaderScreenState extends State<ReaderScreen> {
     );
   }
 
+  void _showQuoteSheet(String text) {
+    HapticFeedback.mediumImpact();
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (_) => QuoteShareSheet(
+        quoteText: text,
+        bookTitle: widget.book.title,
+        author: widget.book.author,
+      ),
+    );
+  }
+
+  Widget _buildToolbarButton({
+    required IconData icon,
+    required String label,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 17, color: color),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                color: color,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSelectablePage(Widget child) => Theme(
+        data: Theme.of(context).copyWith(
+          textSelectionTheme: TextSelectionThemeData(
+            selectionColor: const Color(0xFFFF7E35).withOpacity(0.25),
+            selectionHandleColor: const Color(0xFFFF7E35),
+            cursorColor: const Color(0xFFFF7E35),
+          ),
+        ),
+        child: SelectionArea(
+          onSelectionChanged: (content) {
+            _selectedText = content?.plainText ?? '';
+          },
+          contextMenuBuilder: (context, selectableRegionState) {
+            final anchors = selectableRegionState.contextMenuAnchors;
+            return TextSelectionToolbar(
+              anchorAbove: anchors.primaryAnchor,
+              anchorBelow: anchors.secondaryAnchor ?? anchors.primaryAnchor,
+              toolbarBuilder: (context, child) {
+                return Material(
+                  color: const Color(0xFF1E1E20),
+                  elevation: 8,
+                  shadowColor: Colors.black54,
+                  borderRadius: BorderRadius.circular(14),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: Colors.white.withOpacity(0.08),
+                      ),
+                    ),
+                    child: child,
+                  ),
+                );
+              },
+              children: [
+                _buildToolbarButton(
+                  icon: Icons.format_quote_rounded,
+                  label: AppStrings.t('Цитата', 'Quote'),
+                  color: const Color(0xFFFF7E35),
+                  onTap: () {
+                    final text = _selectedText.trim();
+                    selectableRegionState.hideToolbar();
+                    if (text.isNotEmpty) {
+                      _showQuoteSheet(text);
+                    }
+                  },
+                ),
+                _buildToolbarButton(
+                  icon: Icons.copy_rounded,
+                  label: AppStrings.t('Копировать', 'Copy'),
+                  color: Colors.white,
+                  onTap: () {
+                    final clean = _selectedText.replaceAll('\u00AD', '').trim();
+                    selectableRegionState.hideToolbar();
+                    if (clean.isNotEmpty) {
+                      Clipboard.setData(ClipboardData(text: clean));
+                      HapticFeedback.lightImpact();
+                    }
+                  },
+                ),
+              ],
+            );
+          },
+          child: child,
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final totalPages = _pages.isEmpty ? null : _pages.length;
@@ -702,145 +856,162 @@ class _ReaderScreenState extends State<ReaderScreen> {
       ),
       child: Scaffold(
         backgroundColor: _currentTheme.backgroundColor,
-        body: GestureDetector(
-          behavior: HitTestBehavior.translucent,
-          onTapUp: _handleScreenTap,
-          child: Stack(
-            children: [
-              SafeArea(
-                child: _pages.isEmpty
-                    ? const Center(child: CircularProgressIndicator())
-                    : PageView.builder(
+        body: Stack(
+          children: [
+            SafeArea(
+              child: _pages.isEmpty
+                  ? const Center(child: CircularProgressIndicator())
+                  : Listener(
+                      behavior: HitTestBehavior.translucent,
+                      onPointerDown: (event) {
+                        _pointerDownPos = event.position;
+                        _pointerDownTime = DateTime.now();
+                      },
+                      onPointerUp: (event) {
+                        if (_pointerDownPos == null || _pointerDownTime == null)
+                          return;
+                        final distance =
+                            (event.position - _pointerDownPos!).distance;
+                        final elapsed = DateTime.now()
+                            .difference(_pointerDownTime!)
+                            .inMilliseconds;
+                        _pointerDownPos = null;
+                        _pointerDownTime = null;
+                        if (distance > 12 || elapsed > 260) return;
+                        if (_selectedText.isNotEmpty) return;
+                        _handleScreenTap(event.position);
+                      },
+                      child: PageView.builder(
                         controller: _controller,
                         itemCount: _pages.length,
                         physics: const BouncingScrollPhysics(),
                         itemBuilder: (context, index) {
                           final page = _pages[index];
 
-                          return ReaderPage(
+                          return _buildSelectablePage(ReaderPage(
                               book: widget.book,
                               index: index,
                               elements: page,
                               typography: _typography,
-                              horizontalPadding: _horizontalPadding);
+                              horizontalPadding: _horizontalPadding));
                         },
                       ),
-              ),
-
-              // Верхняя панель при открытом меню
-              AnimatedPositioned(
-                duration: const Duration(milliseconds: 250),
-                curve: Curves.easeOut,
-                top: showMenu ? 0 : -120,
-                left: 0,
-                right: 0,
-                child: Container(
-                  padding: EdgeInsets.only(
-                    top: MediaQuery.of(context).padding.top + 4,
-                    bottom: 8,
-                    left: 8,
-                    right: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: _currentTheme.menuColor,
-                    borderRadius: const BorderRadius.vertical(
-                      bottom: Radius.circular(20),
                     ),
-                  ),
-                  child: Row(
-                    children: [
-                      IconButton(
-                        icon: Icon(
-                          Icons.arrow_back_ios_new_rounded,
-                          color: _currentTheme.textColor,
-                          size: 22,
-                        ),
-                        onPressed: () => Navigator.pop(context),
-                      ),
-                      Expanded(
-                        child: Text(
-                          widget.book.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            color: _currentTheme.textColor,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        icon: Icon(
-                          isBookmarked
-                              ? Icons.bookmark_rounded
-                              : Icons.bookmark_border_rounded,
-                          color: isBookmarked
-                              ? const Color(0xFFFF7E35)
-                              : _currentTheme.textColor,
-                          size: 26,
-                        ),
-                        onPressed: _toggleBookmark,
-                      ),
-                    ],
+            ),
+
+            // Верхняя панель при открытом меню
+            AnimatedPositioned(
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeOut,
+              top: showMenu ? 0 : -120,
+              left: 0,
+              right: 0,
+              child: Container(
+                padding: EdgeInsets.only(
+                  top: MediaQuery.of(context).padding.top + 4,
+                  bottom: 8,
+                  left: 8,
+                  right: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: _currentTheme.menuColor,
+                  borderRadius: const BorderRadius.vertical(
+                    bottom: Radius.circular(20),
                   ),
                 ),
-              ),
-
-              Positioned(
-                bottom: 28,
-                left: 0,
-                right: 0,
-                child: IgnorePointer(
-                  child: AnimatedOpacity(
-                    duration: const Duration(milliseconds: 200),
-                    opacity: showMenu ? 1 : 0.55,
-                    child: Center(
+                child: Row(
+                  children: [
+                    IconButton(
+                      icon: Icon(
+                        Icons.arrow_back_ios_new_rounded,
+                        color: _currentTheme.textColor,
+                        size: 22,
+                      ),
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                    Expanded(
                       child: Text(
-                        totalPages == null
-                            ? '... / ...'
-                            : '${currentPage + 1} / $totalPages',
+                        widget.book.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
                         style: TextStyle(
-                          fontFamily: _currentFontFamily,
-                          fontSize: 14,
-                          color: _currentTheme.textColor.withOpacity(0.6),
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: _currentTheme.textColor,
                         ),
                       ),
                     ),
-                  ),
+                    IconButton(
+                      icon: Icon(
+                        isBookmarked
+                            ? Icons.bookmark_rounded
+                            : Icons.bookmark_border_rounded,
+                        color: isBookmarked
+                            ? const Color(0xFFFF7E35)
+                            : _currentTheme.textColor,
+                        size: 26,
+                      ),
+                      onPressed: _toggleBookmark,
+                    ),
+                  ],
                 ),
               ),
+            ),
 
-              if (!_useSystemBrightness)
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: Container(
-                      color: Colors.black.withOpacity(
-                        (1.0 - _brightnessValue).clamp(0.0, 0.85),
+            Positioned(
+              bottom: 28,
+              left: 0,
+              right: 0,
+              child: IgnorePointer(
+                child: AnimatedOpacity(
+                  duration: const Duration(milliseconds: 200),
+                  opacity: showMenu ? 1 : 0.55,
+                  child: Center(
+                    child: Text(
+                      totalPages == null
+                          ? '... / ...'
+                          : '${currentPage + 1} / $totalPages',
+                      style: TextStyle(
+                        fontFamily: _currentFontFamily,
+                        fontSize: 14,
+                        color: _currentTheme.textColor.withOpacity(0.6),
                       ),
                     ),
                   ),
                 ),
+              ),
+            ),
 
-              AnimatedPositioned(
-                duration: const Duration(milliseconds: 250),
-                curve: Curves.easeOut,
-                bottom: showMenu ? 0 : -200,
-                left: 0,
-                right: 0,
-                child: BottomNavigationMenu(
-                  controller: _controller,
-                  currentPage: currentPage,
-                  totalPages: totalPages,
-                  theme: _currentTheme,
-                  isBookmarked: isBookmarked,
-                  onTocPressed: _showTocBottomSheet,
-                  onBookmarkPressed: _toggleBookmark,
-                  onSettingsPressed: _showSettingsBottomSheet,
+            if (!_useSystemBrightness)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: Container(
+                    color: Colors.black.withOpacity(
+                      (1.0 - _brightnessValue).clamp(0.0, 0.85),
+                    ),
+                  ),
                 ),
               ),
-            ],
-          ),
+
+            AnimatedPositioned(
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeOut,
+              bottom: showMenu ? 0 : -200,
+              left: 0,
+              right: 0,
+              child: BottomNavigationMenu(
+                controller: _controller,
+                currentPage: currentPage,
+                totalPages: totalPages,
+                theme: _currentTheme,
+                isBookmarked: isBookmarked,
+                onTocPressed: _showTocBottomSheet,
+                onBookmarkPressed: _toggleBookmark,
+                onSettingsPressed: _showSettingsBottomSheet,
+              ),
+            ),
+          ],
         ),
       ),
     );

@@ -18,19 +18,12 @@ class AddButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: () async {
-        // Android providers may classify FB2 as generic binary data or XML.
-        // The parser validates the selected contents before importing a book.
+        // Android providers can return books under arbitrary MIME types.
+        // BookLoader detects and validates the contents, including EPUB.
         final formats = const BookLoader().supportedFormats;
         final typeGroup =
             !kIsWeb && defaultTargetPlatform == TargetPlatform.android
-                ? XTypeGroup(label: 'books', mimeTypes: [
-                    ...formats.expand((format) => format.mimeTypes),
-                    'application/octet-stream',
-                    'application/xml',
-                    'text/xml',
-                    'application/zip',
-                    'application/x-zip-compressed',
-                  ])
+                ? const XTypeGroup(label: 'books', mimeTypes: ['*/*'])
                 : XTypeGroup(label: 'books', extensions: [
                     ...formats.map((format) => format.extension),
                     'zip'

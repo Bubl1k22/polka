@@ -4,6 +4,10 @@
 	<dict>
 		<key>CADisableMinimumFrameDurationOnPhone</key>
 		<true/>
+		<key>NSPhotoLibraryAddUsageDescription</key>
+		<string>Сохранение карточек цитат в галерею.</string>
+		<key>NSPhotoLibraryUsageDescription</key>
+		<string>Сохранение карточек цитат в галерею.</string>
 		<key>CFBundleDevelopmentRegion</key>
 		<string>$(DEVELOPMENT_LANGUAGE)</string>
 		<key>CFBundleDisplayName</key>
