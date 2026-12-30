@@ -10,6 +10,13 @@ import shutil
 import subprocess
 
 
+APK_ARCHITECTURES = {
+    'arm64-v8a': 'ARM 64-bit Android devices',
+    'armeabi-v7a': 'ARM 32-bit Android devices',
+    'x86_64': 'x86-64 Android devices and emulators',
+}
+
+
 def stage_release(root, destination, *, version, build, commit, branch, url, flutter_version, changes):
     if not re.fullmatch(r'[0-9a-f]{40}', commit):
         raise ValueError('A full commit SHA is required')
@@ -19,10 +26,17 @@ def stage_release(root, destination, *, version, build, commit, branch, url, flu
     if destination.exists() and any(destination.iterdir()):
         raise ValueError('Release staging directory must be empty')
     root = Path(root)
-    inputs = {
-        f'polka-{version}+{build}.apk': root / 'build/app/outputs/flutter-apk/app-release.apk',
-        f'polka-{version}+{build}.aab': root / 'build/app/outputs/bundle/release/app-release.aab',
+    apk_files = {
+        abi: f'polka-{version}+{build}-{abi}.apk'
+        for abi in APK_ARCHITECTURES
     }
+    inputs = {
+        name: root / f'build/app/outputs/flutter-apk/app-{abi}-release.apk'
+        for abi, name in apk_files.items()
+    }
+    inputs.update({
+        f'polka-{version}+{build}.aab': root / 'build/app/outputs/bundle/release/app-release.aab',
+    })
     for source in inputs.values():
         if not source.is_file() or source.stat().st_size == 0:
             raise ValueError(f'Missing or empty build artifact: {source}')
@@ -31,10 +45,14 @@ def stage_release(root, destination, *, version, build, commit, branch, url, flu
         shutil.copyfile(source, destination / name)
     info = dict(application='Polka', version=version, build_number=build,
                 commit=commit, branch=branch, workflow_url=url,
-                flutter_version=flutter_version, built_at=datetime.now(timezone.utc).isoformat())
+                flutter_version=flutter_version, apk_files=apk_files,
+                built_at=datetime.now(timezone.utc).isoformat())
     (destination / 'build-info.json').write_text(json.dumps(info, indent=2) + '\n')
     notes = f'# Polka {version}+{build}\n\nCommit: `{commit}`\n\n{changes.strip()}\n\n'
-    notes += 'APK: install on Android. AAB: upload to a distribution service such as Google Play.\n'
+    notes += '## Android downloads\n\nChoose one standalone APK matching your device architecture:\n\n'
+    for abi, description in APK_ARCHITECTURES.items():
+        notes += f'- `{apk_files[abi]}`: {description}.\n'
+    notes += '\nAAB: upload to a distribution service such as Google Play.\n'
     notes += 'This is an automatic development release from main.\n'
     (destination / 'CHANGELOG.md').write_text(notes)
     sums = []
